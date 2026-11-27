@@ -88,7 +88,7 @@ const RULES: Rule[] = [
   {
     id: 'capabilities',
     test: /\b(what can you do|help me|capabilit|features|commands|how do i)\b/i,
-    reply: (input, ctx) =>
+    reply: (_input, ctx) =>
       [
         'Right now I can do four things well:',
         '• Capture notes and keep them on this device',
