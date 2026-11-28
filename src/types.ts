@@ -2,7 +2,9 @@
  * Shared domain types for JARVIS Phone Edition.
  *
  * Stage 1 screens and records are unchanged; Stage 2 adds memories,
- * conversations and the AI connection status shape.
+ * conversations and the AI connection status shape. Stage 4 extends the
+ * productivity records (notes, tasks, reminders) without removing a single
+ * Stage 1–3 field — older stored records are upgraded by src/lib/records.ts.
  */
 
 export type Screen =
@@ -16,24 +18,58 @@ export type Screen =
   | 'history'
   | 'voice';
 
+export type Priority = 'low' | 'medium' | 'high';
+
+export const PRIORITIES: Priority[] = ['low', 'medium', 'high'];
+
+export const PRIORITY_LABEL: Record<Priority, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+};
+
+export const PRIORITY_RANK: Record<Priority, number> = {
+  high: 0,
+  medium: 1,
+  low: 2,
+};
+
+/** Default category used when a note is saved without one. */
+export const DEFAULT_NOTE_CATEGORY = 'General';
+
 export interface Note {
   id: string;
+  /** Stage 1 notes have no title; the first line of `text` is used instead. */
+  title: string;
   text: string;
+  /** Free-form category label, e.g. "Work", "Ideas". */
+  category: string;
+  pinned: boolean;
   createdAt: number;
+  updatedAt: number;
 }
 
 export interface Task {
   id: string;
   title: string;
+  description: string;
+  /** `YYYY-MM-DD` from `<input type="date">`, or '' when no due date is set. */
+  dueDate: string;
+  priority: Priority;
   done: boolean;
   createdAt: number;
+  completedAt: number | null;
 }
 
 export interface Reminder {
   id: string;
   title: string;
+  description: string;
   /** Local datetime string from `<input type="datetime-local">`, e.g. 2026-05-12T18:30 */
   datetime: string;
+  /** Stage 4: reminders can be ticked off without being deleted. */
+  completed: boolean;
+  completedAt: number | null;
   createdAt: number;
 }
 
@@ -112,5 +148,5 @@ export const THEME_OPTIONS: ThemeOption[] = [
 ];
 
 export const APP_NAME = 'JARVIS';
-export const APP_VERSION = '3.0';
-export const APP_STAGE = 'Stage 3';
+export const APP_VERSION = '4.0';
+export const APP_STAGE = 'Stage 4';
