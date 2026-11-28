@@ -73,7 +73,40 @@ self.addEventListener('install', (event) => {
   );
 });
 
-self.addEventListener('activate', (event) => {  event.waitUntil(
+/**
+ * Hashed /assets/ filenames only exist after a build, so read them out of the
+ * freshly fetched shell instead of hard-coding them. Without this a first visit
+ * can install a worker whose cached shell references JavaScript that is not in
+ * the cache yet, and an offline start would render an empty page.
+ */
+async function precacheBuildAssets(cache) {
+  try {
+    const response = await fetch('/', { cache: 'reload' });
+    if (!response.ok) return;
+    const html = await response.clone().text();
+    await cache.put('/', response);
+
+    const urls = new Set();
+    const pattern = /(?:src|href)="(\/assets\/[^"]+)"/g;
+    let match;
+    while ((match = pattern.exec(html)) !== null) urls.add(match[1]);
+
+    await Promise.all(
+      [...urls].map(async (url) => {
+        try {
+          await cache.add(new Request(url, { cache: 'reload' }));
+        } catch {
+          /* a missing asset must not block worker install */
+        }
+      }),
+    );
+  } catch {
+    /* first install while offline: runtime caching still applies later */
+  }
+}
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
     (async () => {
       const names = await caches.keys();
       await Promise.all(
