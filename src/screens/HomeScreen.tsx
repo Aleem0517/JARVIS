@@ -209,7 +209,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
       </section>
 
       <p className="footnote">
-        JARVIS {APP_VERSION} · Voice intelligence · No cloud keys
+        JARVIS {APP_VERSION} · No cloud keys
       </p>
     </section>
   );

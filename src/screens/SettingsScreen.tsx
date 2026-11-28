@@ -421,7 +421,7 @@ export default function SettingsScreen({
           </div>
           <div className="status-row">
             <span className="status-key">Platform</span>
-            <span className="status-val">Phone edition</span>
+            <span className="status-val">Mobile web</span>
           </div>
           <div className="status-row">
             <span className="status-key">AI engine</span>
@@ -448,7 +448,7 @@ export default function SettingsScreen({
         {status}
       </p>
 
-      <p className="footnote">{APP_NAME} {APP_VERSION} · Phone edition</p>
+      <p className="footnote">{APP_NAME} {APP_VERSION}</p>
 
       <ConfirmDialog
         open={confirmOpen}
