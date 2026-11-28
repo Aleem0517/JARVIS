@@ -214,7 +214,7 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
           text:
             count === 0
               ? 'No reminders are saved. Opening the Reminders screen so you can add one.'
-              : `Opening your reminders — ${count} scheduled. Notifications arrive in Stage 5.`,
+              : `Opening your reminders — ${count} scheduled. Notifications arrive in a later update.`,
           navigate: 'reminders',
         };
       }

@@ -303,7 +303,7 @@ export default function SettingsScreen({
             <span className="setting-copy">
               <span className="setting-label">Reminders</span>
               <span className="setting-value">
-                {stats.reminders} scheduled · notifications in Stage 5
+                {stats.reminders} scheduled · notifications later
               </span>
             </span>
             <IconChevronRight width={18} height={18} className="setting-chevron" />
@@ -435,7 +435,7 @@ export default function SettingsScreen({
           </div>
           <div className="status-row">
             <span className="status-key">Notifications</span>
-            <span className="status-val">Stage 5</span>
+            <span className="status-val">Later update</span>
           </div>
           <div className="status-row">
             <span className="status-key">API keys</span>

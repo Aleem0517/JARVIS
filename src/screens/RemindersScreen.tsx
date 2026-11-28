@@ -61,7 +61,7 @@ export default function RemindersScreen({ onNavigate }: RemindersScreenProps) {
     <section className="screen" aria-label="Reminders">
       <ScreenHead
         title="Reminders"
-        subtitle="Scheduled locally · notifications in Stage 5"
+        subtitle="Scheduled locally · notifications arrive in a later update"
         action={
           <button
             type="button"
@@ -117,7 +117,7 @@ export default function RemindersScreen({ onNavigate }: RemindersScreenProps) {
 
       <p className="stage-note">
         <IconReminder width={15} height={15} />
-        Reminders are stored on this device. Notifications arrive in Stage 5.
+        Reminders are stored on this device. Notifications arrive in a later update.
       </p>
 
       <p className="sr-only" role="status" aria-live="polite">

@@ -230,7 +230,7 @@ const DEMO_RULES: DemoRule[] = [
     test: /\b(remind|reminders?|alarm|schedule)\b/i,
     reply: (_input, ctx) =>
       ctx.reminders === 0
-        ? 'No reminders are scheduled. You can store one from the home quick-access cards. Notifications arrive in Stage 5.'
+        ? 'No reminders are scheduled. You can store one from the home quick-access cards. Notifications arrive in a later update.'
         : `You have ${plural(ctx.reminders, 'reminder')} scheduled. Notifications are not active yet — the Reminders screen lists everything you saved.`,
   },
   {
