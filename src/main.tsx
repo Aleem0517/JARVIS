@@ -6,6 +6,7 @@ import './stage2.css';
 import './stage3.css';
 import './stage4.css';
 import './stage5.css';
+import './stage6.css';
 
 const container = document.getElementById('root');
 

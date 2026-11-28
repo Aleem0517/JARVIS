@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ComponentType, SVGProps } from 'react';
 import type { Screen } from '../types';
 import { openDialer } from '../lib/dialer';
+import { usePreferences } from '../lib/preferences';
 import { IconChat, IconNotes, IconReminder, IconTasks } from './Icons';
 import { IconContact, IconDialer, IconPhone } from './Stage5Icons';
 import { IconMic } from './VoiceIcons';
@@ -26,6 +27,8 @@ interface Action {
  */
 export function QuickActionPanel({ onNavigate }: QuickActionPanelProps) {
   const [notice, setNotice] = useState('');
+  // The user's own shortcut list and order (Stage 6 personalisation).
+  const { prefs } = usePreferences();
 
   function openPlainDialer() {
     const result = openDialer('');
@@ -91,6 +94,10 @@ export function QuickActionPanel({ onNavigate }: QuickActionPanelProps) {
     },
   ];
 
+  const ordered = prefs.quickActions
+    .map((id) => actions.find((action) => action.key === id))
+    .filter((action): action is Action => Boolean(action));
+
   return (
     <section className="block" aria-labelledby="quick-panel-title">
       <div className="block-head">
@@ -101,7 +108,7 @@ export function QuickActionPanel({ onNavigate }: QuickActionPanelProps) {
       </div>
 
       <div className="qa-grid" role="group" aria-label="Mobile quick actions">
-        {actions.map(({ key, label, hint, Icon, run }) => (
+        {ordered.map(({ key, label, hint, Icon, run }) => (
           <button
             key={key}
             type="button"

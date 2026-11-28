@@ -14,6 +14,11 @@ import HistoryScreen from './screens/HistoryScreen';
 import VoiceScreen from './screens/VoiceScreen';
 import CallsScreen from './screens/CallsScreen';
 import ContactsScreen from './screens/ContactsScreen';
+import DeviceScreen from './screens/DeviceScreen';
+import PersonalisationScreen from './screens/PersonalisationScreen';
+import AutomationsScreen from './screens/AutomationsScreen';
+import DataScreen from './screens/DataScreen';
+import { applyVisualPreferences, usePreferences } from './lib/preferences';
 import {
   notificationPermission,
   registerNotificationWorker,
@@ -32,6 +37,7 @@ export default function App() {
   const [theme, setTheme] = usePersistentState<ThemeId>(KEYS.theme, 'dark');
   const [dataEpoch, setDataEpoch] = useState(0);
   const screenRef = useRef<Screen>('home');
+  const { prefs: personalisation } = usePreferences();
   const { prefs: notificationPrefs } = useNotificationPreferences();
 
   const navigate = useCallback((next: Screen) => {
@@ -58,6 +64,10 @@ export default function App() {
       'voice',
       'calls',
       'contacts',
+      'device',
+      'personalisation',
+      'automations',
+      'data',
     ];
     const target = allowed.find((candidate) => candidate === requested);
     if (target && target !== 'home') {
@@ -120,6 +130,12 @@ export default function App() {
     if (meta) meta.setAttribute('content', THEME_COLORS[applied]);
   }, [theme]);
 
+  // Accent colour, motion preference and layout are applied at the document root
+  // so every existing Stage 1–5 screen picks them up without a rewrite.
+  useEffect(() => {
+    applyVisualPreferences(personalisation);
+  }, [personalisation]);
+
   const handleDataCleared = useCallback(() => {
     setDataEpoch((value) => value + 1);
   }, []);
@@ -146,6 +162,12 @@ export default function App() {
           {screen === 'voice' && <VoiceScreen onNavigate={navigate} />}
           {screen === 'calls' && <CallsScreen onNavigate={navigate} />}
           {screen === 'contacts' && <ContactsScreen onNavigate={navigate} />}
+          {screen === 'device' && <DeviceScreen onNavigate={navigate} />}
+          {screen === 'personalisation' && <PersonalisationScreen onNavigate={navigate} />}
+          {screen === 'automations' && <AutomationsScreen onNavigate={navigate} />}
+          {screen === 'data' && (
+            <DataScreen onNavigate={navigate} onDataCleared={handleDataCleared} />
+          )}
         </div>
       </main>
       <BottomNav active={screen} onChange={navigate} />
