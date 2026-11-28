@@ -4,6 +4,7 @@ import App from './App';
 import './styles.css';
 import './stage2.css';
 import './stage3.css';
+import './stage4.css';
 
 const container = document.getElementById('root');
 

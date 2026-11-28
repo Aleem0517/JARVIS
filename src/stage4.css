@@ -1,0 +1,371 @@
+/* =========================================================================
+   JARVIS — STAGE 4: command centre, productivity screens
+   Uses the Stage 1 design tokens; adds only what Stage 4 markup needs.
+   ========================================================================= */
+
+/* ------------------------------------------------------------- home metrics */
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 15px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 rgba(120, 180, 255, 0.06);
+}
+
+.metric-value {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-2);
+  text-shadow: 0 0 18px rgba(34, 230, 255, 0.35);
+}
+
+.metric-label {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ----------------------------------------------------------- progress block */
+
+.progress-panel {
+  padding: 16px 16px 14px;
+  margin-top: 14px;
+}
+
+.progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.progress-head .block-title {
+  margin: 0;
+}
+
+.progress-note {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+/* -------------------------------------------------------------- quick actions */
+
+.quick-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.quick-actions > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.quick-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.quick-action svg {
+  flex: 0 0 auto;
+  color: var(--accent-2);
+}
+
+.quick-action:active {
+  transform: scale(0.975);
+  border-color: var(--border-strong);
+  box-shadow: 0 0 22px rgba(34, 230, 255, 0.18);
+}
+
+/* ------------------------------------------------------------- note cards */
+
+.note-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.note-title {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.35;
+  font-weight: 650;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.note-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+/* --------------------------------------------------------------- pills/tools */
+
+.pill {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+  background: var(--accent-soft);
+  border: 1px solid rgba(34, 230, 255, 0.22);
+}
+
+.pill--pin {
+  color: var(--warn);
+  background: rgba(255, 189, 82, 0.1);
+  border-color: rgba(255, 189, 82, 0.3);
+}
+
+.chip-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
+}
+
+.chip-row::-webkit-scrollbar {
+  display: none;
+}
+
+.tool-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
+}
+
+.tool-row::-webkit-scrollbar {
+  display: none;
+}
+
+.tool-label {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 8px 11px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: rgba(96, 168, 255, 0.06);
+  color: var(--text-dim);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: transform 0.14s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.tool-btn:active {
+  transform: scale(0.95);
+}
+
+.tool-btn[aria-pressed='true'] {
+  color: var(--accent-2);
+  border-color: rgba(34, 230, 255, 0.4);
+  background: var(--accent-soft);
+}
+
+/* -------------------------------------------------------------- task details */
+
+.task-desc {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* ----------------------------------------------------------------- form rows */
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.form-actions-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.textarea--short {
+  min-height: 64px;
+}
+
+/* --------------------------------------------------------------- smart add */
+
+.smart-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  background: linear-gradient(
+    140deg,
+    rgba(34, 230, 255, 0.08),
+    rgba(59, 130, 255, 0.05)
+  );
+  border: 1px solid rgba(34, 230, 255, 0.2);
+}
+
+.smart-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.smart-row .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------- note summary */
+
+.summary-panel {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 0 26px rgba(34, 230, 255, 0.12);
+}
+
+.summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.summary-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+
+.summary-text {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.summary-list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.summary-list li::marker {
+  color: var(--accent-2);
+}
+
+.summary-note {
+  margin: 10px 0 0;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+/* ----------------------------------------------------------------- misc */
+
+.empty--tight {
+  padding: 18px 14px;
+  margin-top: 10px;
+}
+
+.screen--home .hero {
+  padding-bottom: 4px;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+@media (min-width: 420px) {
+  .metric-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-action,
+  .tool-btn {
+    transition: none;
+  }
+}
