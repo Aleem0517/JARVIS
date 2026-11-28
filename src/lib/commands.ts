@@ -14,6 +14,7 @@
  */
 import type { Memory, Priority } from '../types';
 import { parseWhen, toDateInput } from './nlDate';
+import { splitContactPhrase } from './contacts';
 
 export type TaskFilter = 'all' | 'open' | 'done' | 'today' | 'overdue' | 'high';
 
@@ -43,7 +44,14 @@ export type ParsedCommand =
   | { kind: 'recall' }
   | { kind: 'forget-all' }
   | { kind: 'new-chat' }
-  | { kind: 'clear-chat' };
+  | { kind: 'clear-chat' }
+  /* Stage 5 — calls, contacts and the phone dialer. */
+  | { kind: 'show-contacts'; query?: string }
+  | { kind: 'show-calls' }
+  | { kind: 'call-contact'; target: string }
+  | { kind: 'dial-number'; number: string; name?: string }
+  | { kind: 'open-dialer' }
+  | { kind: 'save-contact'; name?: string; phone?: string };
 
 /** Lower-cases nothing: titles must keep their capitalisation. */
 function normalise(raw: string): string {
@@ -137,6 +145,73 @@ export function parseCommand(raw: string): ParsedCommand | null {
 
   if (CLEAR_CHAT.test(text) && !/\bnote\b/i.test(text)) return { kind: 'clear-chat' };
   if (NEW_CHAT.test(text)) return { kind: 'new-chat' };
+
+  /* ---------------------------------------------- calls & contacts (S5) */
+
+  const contactNoun = /\b(?:contacts?|address book)\b/i.test(text);
+
+  if (/\bdialer\b/i.test(text) && /^(?:open|show|launch|bring up|start)\b/i.test(text)) {
+    return { kind: 'open-dialer' };
+  }
+
+  if (contactNoun && /^(?:save|add|create|store|update|new)\b/i.test(text)) {
+    const phrase = cleanTitle(text.replace(/^.*?\bcontacts?\b/i, ' '));
+    const split = splitContactPhrase(phrase);
+    return {
+      kind: 'save-contact',
+      name: split.name || undefined,
+      phone: split.phone || undefined,
+    };
+  }
+
+  if (contactNoun && /^(?:find|search(?: for)?|look up|look for)\b/i.test(text)) {
+    const query = cleanTitle(
+      text
+        .replace(/^.*?\b(?:find|search(?: for)?|look up|look for)\b/i, ' ')
+        .replace(/\b(?:in|from|among)\b.*$/i, ' ')
+        .replace(/\b(?:my|the|contacts?|address book)\b/gi, ' '),
+    );
+    return { kind: 'show-contacts', query: query || undefined };
+  }
+
+  if (contactNoun) {
+    const navigates =
+      /^(?:open|show|display|view|list|see|go to|take me to|bring up)\b/i.test(text) ||
+      /^(?:my\s+)?contacts?$/i.test(text);
+    if (navigates) {
+      return {
+        kind: 'show-contacts',
+        query: cleanTitle(text.replace(/\b(?:open|show|display|view|list|see|go to|take me to|bring up)\b/i, ' ').replace(/\b(?:my|the|contacts?|address book)\b/gi, ' ')) || undefined,
+      };
+    }
+  }
+
+  if (/^(?:open|show|view|display|go to)\b.*\b(?:calls?|calling)\b/i.test(text)) {
+    return { kind: 'show-calls' };
+  }
+
+  const preparedCall =
+    /^(?:prepare|start|make|begin|place)\b\s*(?:a|an|the)?\s*(?:phone\s+)?call\s*(?:to|with|for)?\s*(.*)$/i.exec(
+      text,
+    );
+  const directCall = /^(?:call|dial|phone|ring)\b\s*(.*)$/i.exec(text);
+  const callTarget = preparedCall ? preparedCall[1] : directCall ? directCall[1] : null;
+  if (callTarget !== null) {
+    const target = cleanTitle(callTarget)
+      .replace(/^(?:up|a call to|call to|the number|number)\b\s*/i, '')
+      .trim();
+
+    if (/^(?:my\s+)?(?:phone\s+)?dialer$/i.test(target)) return { kind: 'open-dialer' };
+    if (/^(?:my\s+)?contacts?$/i.test(target)) return { kind: 'show-contacts' };
+    if (/^(?:number|numbers)$/i.test(target)) return null;
+    if (!target || /^(?:me|myself|someone|somebody)$/i.test(target)) {
+      return { kind: 'call-contact', target: '' };
+    }
+
+    const cleaned = cleanTitle(target.replace(/\b(?:contact|contacts|please|now|for me)\b/gi, ' '));
+    if (looksLikePhoneNumber(cleaned)) return { kind: 'dial-number', number: cleaned };
+    return { kind: 'call-contact', target: cleaned };
+  }
 
   /* ------------------------------------------------------ note analysis */
 
@@ -302,6 +377,12 @@ function titleCase(value: string): string {
     .split(/\s+/)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
     .join(' ');
+}
+
+/** A number a phone can actually dial, rather than a contact name. */
+function looksLikePhoneNumber(value: string): boolean {
+  const digits = value.replace(/\D/g, '');
+  return digits.length >= 5 && /^[+\d][\d\s().-]*$/.test(value.trim());
 }
 
 function detectTaskFilter(text: string): TaskFilter {
