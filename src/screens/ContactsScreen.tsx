@@ -13,7 +13,8 @@ import {
 import { setPendingCall } from '../lib/dialer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ScreenHead } from '../components/ScreenHead';
-import { IconPencil, IconPhone, IconSearch, IconTrash } from '../components/Stage5Icons';
+import { IconPencil, IconPhone, IconSearch } from '../components/Stage5Icons';
+import { IconTrash } from '../components/Icons';
 
 interface ContactsScreenProps {
   onNavigate: (screen: Screen) => void;

@@ -10,7 +10,8 @@ import {
 } from '../lib/dialer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ScreenHead } from '../components/ScreenHead';
-import { IconDialer, IconPhone, IconTrash } from '../components/Stage5Icons';
+import { IconDialer, IconPhone } from '../components/Stage5Icons';
+import { IconTrash } from '../components/Icons';
 
 interface CallsScreenProps {
   onNavigate: (screen: Screen) => void;
