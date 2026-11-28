@@ -58,8 +58,24 @@ function normalise(raw: string): string {
 
 /** Strips the filler words that survive after a verb has been consumed. */
 function cleanTitle(value: string): string {
-  return value
-    .replace(/^(?:to|for|about|that|called|named|titled|saying|which is|is)\b\s*/i, '')
+  let text = value.trim();
+  // "add a task to study" leaves "a to study": peel leading articles that only
+  // introduce a connector, then the connector itself, repeating as needed.
+  for (let pass = 0; pass < 4; pass += 1) {
+    const before = text;
+    text = text
+      .replace(
+        /^(?:a|an|the)\s+(?=(?:to|for|about|that|called|named|titled|saying|which)\b)/i,
+        '',
+      )
+      .replace(
+        /^(?:to|for|about|that|called|named|titled|saying|which is|is)\b\s*/i,
+        '',
+      )
+      .trim();
+    if (text === before) break;
+  }
+  return text
     .replace(/^[:\-–—]\s*/, '')
     .replace(/\b(?:please|thanks|thank you)\b/gi, ' ')
     .replace(/\s+/g, ' ')
