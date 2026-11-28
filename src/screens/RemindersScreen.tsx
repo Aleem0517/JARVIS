@@ -194,7 +194,7 @@ export default function RemindersScreen({ onNavigate }: RemindersScreenProps) {
     <section className="screen" aria-label="Reminders">
       <ScreenHead
         title="Reminders"
-        subtitle="Scheduled locally · no notifications yet"
+        subtitle="Scheduled locally · alerts while JARVIS is open"
         badge={<span className="count-badge">{upcoming.length} upcoming</span>}
         action={
           <button
@@ -297,7 +297,7 @@ export default function RemindersScreen({ onNavigate }: RemindersScreenProps) {
 
       <p className="stage-note">
         <IconReminder width={15} height={15} />
-        Reminders are stored on this device. JARVIS does not send notifications yet.
+        Reminders are stored on this device. With notifications enabled in Settings, JARVIS alerts you while the app is open — there is no push server, so closed-tab alerts are not guaranteed.
       </p>
 
       <p className="sr-only" role="status" aria-live="polite">
