@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { AiStatus, Note, Reminder, Screen, Task, ThemeId } from '../types';
+import type { AiStatus, Note, Reminder, Screen, ThemeId } from '../types';
 import { APP_NAME, APP_VERSION, THEME_OPTIONS } from '../types';
 import {
   KEYS,
