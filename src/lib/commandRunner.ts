@@ -611,7 +611,7 @@ export function runCommand(command: ParsedCommand, options: RunOptions = {}): Co
       };
       saveReminders([reminder, ...loadReminders()]);
       return {
-        reply: `Reminder saved: “${reminder.title}” — ${formatMoment(reminder.datetime)}. It will appear in your reminders list; notifications are not delivered yet (that arrives in Stage 5).`,
+        reply: `Reminder saved: “${reminder.title}” — ${formatMoment(reminder.datetime)}. It is in your reminders list now; a browser notification is sent while JARVIS is open, if notifications are enabled in Settings.`,
         changed: true,
         navigate: 'reminders',
       };
