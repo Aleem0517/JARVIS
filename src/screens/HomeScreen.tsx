@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentType, SVGProps } from 'react';
 import type { Screen } from '../types';
-import { isStorageAvailable } from '../lib/storage';
 import {
   loadNotes,
   loadReminders,
@@ -10,8 +9,10 @@ import {
   taskStats,
   upcomingReminders,
 } from '../lib/records';
-import { formatClock, formatDateLine, formatUptime } from '../lib/time';
+import { formatClock, formatDateLine } from '../lib/time';
 import { Orb } from '../components/Orb';
+import { SystemStatus } from '../components/SystemStatus';
+import { QuickActionPanel } from '../components/QuickActionPanel';
 import {
   IconChat,
   IconNotes,
@@ -19,6 +20,7 @@ import {
   IconReminder,
   IconTasks,
 } from '../components/Icons';
+import { IconContact, IconPhone } from '../components/Stage5Icons';
 import { IconMic } from '../components/VoiceIcons';
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
@@ -44,25 +46,10 @@ interface HomeScreenProps {
 
 export default function HomeScreen({ onNavigate }: HomeScreenProps) {
   const [now, setNow] = useState(() => new Date());
-  const [mountedAt] = useState(() => Date.now());
-  const [online, setOnline] = useState(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine,
-  );
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    const goOnline = () => setOnline(true);
-    const goOffline = () => setOnline(false);
-    window.addEventListener('online', goOnline);
-    window.addEventListener('offline', goOffline);
-    return () => {
-      window.removeEventListener('online', goOnline);
-      window.removeEventListener('offline', goOffline);
-    };
   }, []);
 
   // Read once per mount: the counts cannot change while Home is on screen.
@@ -80,8 +67,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
     };
   }, []);
 
-  const storageReady = useMemo(() => isStorageAvailable(), []);
-  const uptimeSeconds = Math.max(0, Math.floor((now.getTime() - mountedAt) / 1000));
+  const uptimeSeconds = 0;
 
   const quickCards: QuickCard[] = [
     {
@@ -113,7 +99,18 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
       label: 'Voice Mode',
       hint: 'Speak with JARVIS hands-free',
       Icon: IconMic,
-      wide: true,
+    },
+    {
+      id: 'calls',
+      label: 'Calls',
+      hint: 'Dialer handoff',
+      Icon: IconPhone,
+    },
+    {
+      id: 'contacts',
+      label: 'Contacts',
+      hint: 'Saved numbers',
+      Icon: IconContact,
     },
   ];
 
@@ -286,50 +283,9 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
         </div>
       </section>
 
-      <section className="block" aria-labelledby="system-status-title">
-        <div className="block-head">
-          <h2 className="block-title" id="system-status-title">
-            System status
-          </h2>
-          <span className="block-note">{storageReady ? 'Local' : 'Session'}</span>
-        </div>
-        <div className="panel">
-          <div className="status-row">
-            <span className="status-key">Core system</span>
-            <span className="status-val status-val--ok">
-              <span className="dot" aria-hidden="true" />
-              Online
-            </span>
-          </div>
-          <div className="status-row">
-            <span className="status-key">AI engine</span>
-            <span className="status-val">Provider-ready · demo fallback</span>
-          </div>
-          <div className="status-row">
-            <span className="status-key">Local memory</span>
-            <span className={`status-val${storageReady ? ' status-val--ok' : ''}`}>
-              {storageReady ? 'Active' : 'Unavailable'}
-            </span>
-          </div>
-          <div className="status-row">
-            <span className="status-key">Stored items</span>
-            <span className="status-val">
-              {data.notes.length} notes · {data.stats.total} tasks ·{' '}
-              {data.reminders.length} reminders
-            </span>
-          </div>
-          <div className="status-row">
-            <span className="status-key">Session uptime</span>
-            <span className="status-val">{formatUptime(uptimeSeconds)}</span>
-          </div>
-          <div className="status-row">
-            <span className="status-key">Network</span>
-            <span className={`status-val${online ? ' status-val--ok' : ''}`}>
-              {online ? 'Connected' : 'Offline'}
-            </span>
-          </div>
-        </div>
-      </section>
+      <SystemStatus />
+
+      <QuickActionPanel onNavigate={onNavigate} />
 
       <p className="footnote">
         <IconPlus width={12} height={12} /> JARVIS · local-first · no cloud keys

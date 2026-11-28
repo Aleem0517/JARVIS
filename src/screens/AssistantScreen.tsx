@@ -663,7 +663,7 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
         title={pendingConfirm?.title ?? ''}
         message={pendingConfirm?.message ?? ''}
         confirmLabel={pendingConfirm?.confirmLabel}
-        destructive
+        destructive={pendingConfirm?.danger !== false}
         onConfirm={handleCommandConfirm}
         onCancel={() => setPendingConfirm(null)}
       />
