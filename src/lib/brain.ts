@@ -19,8 +19,8 @@ import type { CommandOutcome, PendingClarification } from './commandRunner';
 import type { ParsedCommand } from './commands';
 import {
   matchAutomation,
-  startAutomation,
   resumeAutomation,
+  runAutomationNow,
   type Automation,
   type AutomationRun,
 } from './automation';
@@ -153,7 +153,7 @@ export function routeMessage(text: string, options: RouteOptions = {}): BrainRes
   if (!options.skipAutomation) {
     const automation = matchAutomation(trimmed);
     if (automation) {
-      const run = startAutomationSync(automation);
+      const run = runAutomationNow(automation);
       return {
         category: 'automation',
         status: statusOfRun(run),
@@ -178,34 +178,8 @@ export function routeMessage(text: string, options: RouteOptions = {}): BrainRes
   };
 }
 
-/**
- * Automations are async by design, but a chat turn needs an immediate result.
- * Every current step reads local storage synchronously, so the run is already
- * complete when the promise settles — we surface that settled value.
- */
 function startAutomationSync(automation: Automation): AutomationRun {
-  let settled: AutomationRun | null = null;
-  void startAutomation(automation).then((run) => {
-    settled = run;
-  });
-  return (
-    settled ?? {
-      id: `pending-${automation.id}`,
-      automationId: automation.id,
-      name: automation.name,
-      startedAt: Date.now(),
-      finishedAt: null,
-      status: 'running',
-      steps: automation.steps.map((entry) => ({
-        stepId: entry.id,
-        label: entry.label,
-        status: 'pending' as const,
-        detail: '',
-      })),
-      summary: '',
-      pendingStepId: null,
-    }
-  );
+  return runAutomationNow(automation);
 }
 
 /** Continues a paused automation after the user confirms or cancels it. */

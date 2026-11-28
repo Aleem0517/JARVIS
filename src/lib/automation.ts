@@ -516,10 +516,16 @@ function summarize(run: AutomationRun): string {
  * paused on a step that needs confirmation — never a run that silently skipped
  * a confirmation.
  */
-export async function startAutomation(
+/**
+ * Runs every step immediately and synchronously.
+ *
+ * Every step reads local storage synchronously, so a chat turn can show the
+ * real outcome instead of a placeholder "running" status.
+ */
+export function runAutomationNow(
   automation: Automation,
   options: { confirmedStepIds?: string[] } = {},
-): Promise<AutomationRun> {
+): AutomationRun {
   const confirmed = new Set(options.confirmedStepIds ?? []);
 
   if (activeRuns.has(automation.id)) {
@@ -573,6 +579,14 @@ export async function startAutomation(
   } finally {
     activeRuns.delete(automation.id);
   }
+}
+
+/** Async wrapper for callers that prefer to await a run. */
+export async function startAutomation(
+  automation: Automation,
+  options: { confirmedStepIds?: string[] } = {},
+): Promise<AutomationRun> {
+  return runAutomationNow(automation, options);
 }
 
 /** Continues a paused run after the user confirmed (or declined) the step. */
