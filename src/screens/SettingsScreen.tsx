@@ -736,6 +736,41 @@ export default function SettingsScreen({
         </p>
       </section>
 
+      <section className="settings-group" aria-labelledby="tools-title">
+        <div className="block-head">
+          <h2 className="block-title" id="tools-title">
+            Device &amp; automation
+          </h2>
+          <span className="block-note">Stage 6</span>
+        </div>
+        <div className="settings-actions">
+          <button type="button" className="btn btn-ghost" onClick={() => onNavigate('device')}>
+            Device capabilities &amp; actions
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => onNavigate('personalisation')}
+          >
+            Personalisation
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => onNavigate('automations')}
+          >
+            Automations
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => onNavigate('data')}>
+            Data &amp; privacy
+          </button>
+        </div>
+        <p className="voice-note">
+          Device capabilities are checked live. Nothing is reported as available
+          until the browser confirms it.
+        </p>
+      </section>
+
       <section className="settings-group" aria-labelledby="about-title">
         <div className="block-head">
           <h2 className="block-title" id="about-title">
