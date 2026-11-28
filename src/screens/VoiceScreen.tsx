@@ -13,6 +13,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AiStatus, ChatMessage, Note, Reminder, Screen, Task } from '../types';
 import { KEYS, readJSON, uid } from '../lib/storage';
 import { loadMemories } from '../lib/memory';
+import { parseCommand } from '../lib/commands';
+import { runCommand } from '../lib/commandRunner';
 import {
   loadConversations,
   saveConversations,
@@ -145,6 +147,37 @@ export default function VoiceScreen({ onNavigate }: VoiceScreenProps) {
         { id: uid(), role: 'user', text, at: Date.now() },
       ]);
       setPhase('thinking');
+
+      // Spoken commands execute against the real stores before the AI engine.
+      const command = parseCommand(text);
+      if (command) {
+        const outcome = runCommand(command, { source: 'voice' });
+        setMessages((previous) => [
+          ...previous,
+          {
+            id: uid(),
+            role: 'assistant',
+            text: outcome.reply,
+            at: Date.now(),
+            source: 'command',
+          },
+        ]);
+
+        if (mutedRef.current) {
+          setPhase('idle');
+          if (activeRef.current) beginListeningRef.current();
+          return;
+        }
+
+        setPhase('speaking');
+        tts.speak(outcome.reply, {
+          onEnd: () => {
+            setPhase('idle');
+            if (activeRef.current) beginListeningRef.current();
+          },
+        });
+        return;
+      }
 
       try {
         const reply = await generateReply({

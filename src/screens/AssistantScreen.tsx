@@ -11,9 +11,10 @@ import {
   generateReply,
 } from '../lib/aiEngine';
 import type { AssistantContext } from '../lib/aiEngine';
-import { formatRecall, parseCommand } from '../lib/commands';
-import type { ParsedCommand } from '../lib/commands';
-import { addMemory, clearMemories, loadMemories } from '../lib/memory';
+import { parseCommand } from '../lib/commands';
+import { applyClarification, applyConfirm, runCommand } from '../lib/commandRunner';
+import type { CommandConfirm, PendingClarification } from '../lib/commandRunner';
+import { clearMemories, loadMemories } from '../lib/memory';
 import {
   loadConversations,
   removeConversation,
@@ -48,12 +49,6 @@ interface AssistantScreenProps {
 
 type ConfirmKind = 'clear' | 'forget' | null;
 
-interface CommandOutcome {
-  text: string;
-  navigate?: Screen;
-  action?: 'new-chat' | 'clear-chat' | 'forget-all';
-}
-
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
@@ -77,6 +72,8 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmKind, setConfirmKind] = useState<ConfirmKind>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<CommandConfirm | null>(null);
+  const [pendingClarify, setPendingClarify] = useState<PendingClarification | null>(null);
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [statusChecking, setStatusChecking] = useState(true);
 
@@ -176,59 +173,6 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
     lastPrompt.current = '';
   }, []);
 
-  const executeCommand = useCallback((command: ParsedCommand): CommandOutcome => {
-    switch (command.kind) {
-      case 'remember': {
-        const result = addMemory(command.payload ?? '', 'command');
-        if (!result.ok) return { text: result.reason };
-        return {
-          text: `Noted. I will remember: "${result.memory.text}". It is stored on this device and listed in the Memory section.`,
-        };
-      }
-      case 'recall':
-        return { text: formatRecall(loadMemories()) };
-      case 'notes': {
-        const count = readJSON<Note[]>(KEYS.notes, []).length;
-        return {
-          text:
-            count === 0
-              ? 'You have no notes yet. Opening the Notes screen so you can add one.'
-              : `Opening your notes — ${count} stored on this device.`,
-          navigate: 'notes',
-        };
-      }
-      case 'tasks': {
-        const tasks = readJSON<Task[]>(KEYS.tasks, []);
-        const open = tasks.filter((task) => !task.done).length;
-        return {
-          text:
-            tasks.length === 0
-              ? 'Your task list is empty. Opening the Tasks screen for you.'
-              : `Opening your tasks — ${tasks.length} total, ${open} still open.`,
-          navigate: 'tasks',
-        };
-      }
-      case 'reminders': {
-        const count = readJSON<Reminder[]>(KEYS.reminders, []).length;
-        return {
-          text:
-            count === 0
-              ? 'No reminders are saved. Opening the Reminders screen so you can add one.'
-              : `Opening your reminders — ${count} scheduled. Notifications arrive in a later update.`,
-          navigate: 'reminders',
-        };
-      }
-      case 'new-chat':
-        return { text: 'Starting a fresh conversation.', action: 'new-chat' };
-      case 'clear-chat':
-        return { text: 'Confirm clearing this conversation.', action: 'clear-chat' };
-      case 'forget-all':
-        return { text: 'Confirm forgetting everything I remember.', action: 'forget-all' };
-      default:
-        return { text: 'I could not process that instruction.' };
-    }
-  }, []);
-
   /* -------------------------------------------------------------- send -- */
 
   const requestReply = useCallback(
@@ -286,26 +230,33 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
       setError('');
       pushMessage({ id: uid(), role: 'user', text, at: Date.now() });
 
-      const command = parseCommand(text);
+      // Answering a clarification question completes the original request.
+      const command = pendingClarify
+        ? applyClarification(pendingClarify, text)
+        : parseCommand(text);
+      if (pendingClarify) setPendingClarify(null);
+
       if (command) {
         setLoading(true);
         await wait(260);
-        const outcome = executeCommand(command);
+        const outcome = runCommand(command, { source: 'chat' });
         setLoading(false);
 
-        if (outcome.text) {
-          pushMessage({
-            id: uid(),
-            role: 'assistant',
-            text: outcome.text,
-            at: Date.now(),
-            source: 'command',
-          });
-        }
         if (outcome.action === 'new-chat') {
           startNewChat();
           return;
         }
+
+        pushMessage({
+          id: uid(),
+          role: 'assistant',
+          text: outcome.reply,
+          at: Date.now(),
+          source: 'command',
+        });
+
+        if (outcome.clarify) setPendingClarify(outcome.clarify);
+        if (outcome.confirm) setPendingConfirm(outcome.confirm);
         if (outcome.action === 'clear-chat') {
           setConfirmKind('clear');
           return;
@@ -323,7 +274,7 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
 
       await requestReply(text, history);
     },
-    [executeCommand, loading, messages, onNavigate, pushMessage, requestReply, startNewChat],
+    [loading, messages, onNavigate, pendingClarify, pushMessage, requestReply, startNewChat],
   );
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -341,6 +292,24 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
   }, [loading, messages, requestReply]);
 
   /* ------------------------------------------------------------ actions -- */
+
+  function handleCommandConfirm() {
+    const pending = pendingConfirm;
+    if (!pending) return;
+    setPendingConfirm(null);
+    const outcome = applyConfirm(pending.action);
+    pushMessage({
+      id: uid(),
+      role: 'assistant',
+      text: outcome.reply,
+      at: Date.now(),
+      source: 'command',
+    });
+    if (outcome.navigate) {
+      const target = outcome.navigate;
+      window.setTimeout(() => onNavigate(target), 520);
+    }
+  }
 
   function handleClearConfirmed() {
     const next = removeConversation(loadConversations(), conversationId);
@@ -688,6 +657,16 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
           <IconSend width={18} height={18} />
         </button>
       </form>
+
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        title={pendingConfirm?.title ?? ''}
+        message={pendingConfirm?.message ?? ''}
+        confirmLabel={pendingConfirm?.confirmLabel}
+        destructive
+        onConfirm={handleCommandConfirm}
+        onCancel={() => setPendingConfirm(null)}
+      />
 
       <ConfirmDialog
         open={confirmKind === 'clear'}
