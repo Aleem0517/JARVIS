@@ -1,4 +1,9 @@
-/** Shared Stage 1 domain types for JARVIS Phone Edition. */
+/**
+ * Shared domain types for JARVIS Phone Edition.
+ *
+ * Stage 1 screens and records are unchanged; Stage 2 adds memories,
+ * conversations and the AI connection status shape.
+ */
 
 export type Screen =
   | 'home'
@@ -6,7 +11,9 @@ export type Screen =
   | 'notes'
   | 'tasks'
   | 'reminders'
-  | 'settings';
+  | 'settings'
+  | 'memory'
+  | 'history';
 
 export interface Note {
   id: string;
@@ -29,11 +36,48 @@ export interface Reminder {
   createdAt: number;
 }
 
+/** Where a reply came from, so the UI never passes demo output off as real AI. */
+export type ReplySource = 'demo' | 'provider' | 'command';
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   at: number;
+  /** Absent on messages saved by Stage 1; treated as 'demo' when rendering. */
+  source?: ReplySource;
+  /** True when the engine could not produce an answer (network/provider failure). */
+  failed?: boolean;
+}
+
+/** A fact the user explicitly asked JARVIS to remember. */
+export interface Memory {
+  id: string;
+  text: string;
+  createdAt: number;
+  updatedAt: number;
+  /** 'user' typed it in the Memory screen, 'command' came from a chat instruction. */
+  source: 'user' | 'command';
+}
+
+/** A saved chat session. */
+export interface Conversation {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  messages: ChatMessage[];
+}
+
+export type AiMode = 'demo' | 'provider';
+
+/** Reported by the backend; contains no secrets. */
+export interface AiStatus {
+  connected: boolean;
+  mode: AiMode;
+  provider: string;
+  model: string;
+  message: string;
 }
 
 export type ThemeId = 'dark' | 'navy' | 'cyan';
@@ -67,5 +111,5 @@ export const THEME_OPTIONS: ThemeOption[] = [
 ];
 
 export const APP_NAME = 'JARVIS';
-export const APP_VERSION = '1.0';
-export const APP_STAGE = 'Stage 1';
+export const APP_VERSION = '2.0';
+export const APP_STAGE = 'Stage 2';

@@ -1,9 +1,9 @@
 /**
  * Local persistence layer for JARVIS Phone Edition.
  *
- * Stage 1 stores everything on the device with localStorage — no accounts,
- * no network, no API keys. Swapping in a backend later only requires changing
- * the helpers here, because screens never touch localStorage directly.
+ * Everything — including Stage 2 memories and conversations — stays on the
+ * device with localStorage. Screens never touch localStorage directly, so a
+ * future synced backend only requires changing the helpers here.
  */
 import { useEffect, useState } from 'react';
 
@@ -15,6 +15,10 @@ export const KEYS = {
   reminders: `${PREFIX}reminders`,
   chat: `${PREFIX}chat`,
   theme: `${PREFIX}theme`,
+  // Stage 2
+  memory: `${PREFIX}memory`,
+  conversations: `${PREFIX}conversations`,
+  activeConversation: `${PREFIX}active-conversation`,
 } as const;
 
 export const ALL_KEYS: string[] = Object.values(KEYS);
