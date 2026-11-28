@@ -1,101 +1,346 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { ChatMessage, Note, Reminder, Screen, Task } from '../types';
+import type { AiStatus, ChatMessage, Note, Reminder, Screen, Task } from '../types';
 import {
   AI_ENGINE,
+  AiError,
   SUGGESTIONS,
   createWelcomeMessage,
+  describeStatus,
+  fetchAiStatus,
   generateReply,
 } from '../lib/aiEngine';
 import type { AssistantContext } from '../lib/aiEngine';
-import { KEYS, readJSON, uid, usePersistentState } from '../lib/storage';
+import { formatRecall, parseCommand } from '../lib/commands';
+import type { ParsedCommand } from '../lib/commands';
+import { addMemory, clearMemories, loadMemories } from '../lib/memory';
+import {
+  loadConversations,
+  removeConversation,
+  saveConversations,
+  upsertConversation,
+} from '../lib/conversations';
+import { KEYS, readJSON, uid, writeJSON } from '../lib/storage';
 import { formatMessageTime } from '../lib/time';
-import { Orb } from '../components/Orb';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { IconChevronLeft, IconRefresh, IconSend } from '../components/Icons';
+import {
+  IconChat,
+  IconChevronLeft,
+  IconPlus,
+  IconRefresh,
+  IconSend,
+  IconTrash,
+} from '../components/Icons';
 
 interface AssistantScreenProps {
   onNavigate: (screen: Screen) => void;
 }
 
+type ConfirmKind = 'clear' | 'forget' | null;
+
+interface CommandOutcome {
+  text: string;
+  navigate?: Screen;
+  action?: 'new-chat' | 'clear-chat' | 'forget-all';
+}
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
-  const [messages, setMessages] = usePersistentState<ChatMessage[]>(KEYS.chat, () => [
-    createWelcomeMessage(uid()),
-  ]);
-  const [input, setInput] = useState('');
-  const [thinking, setThinking] = useState(false);
-  const [resetOpen, setResetOpen] = useState(false);
+  // Resume the conversation the user last had open, if any.
+  const [boot] = useState(() => {
+    const activeId = readJSON<string | null>(KEYS.activeConversation, null);
+    const active = activeId
+      ? loadConversations().find((item) => item.id === activeId)
+      : undefined;
+    if (active && active.messages.length > 0) {
+      return { id: active.id, createdAt: active.createdAt, messages: active.messages };
+    }
+    return { id: uid(), createdAt: Date.now(), messages: [createWelcomeMessage(uid())] };
+  });
+
+  const [messages, setMessages] = useState<ChatMessage[]>(boot.messages);
+  const [conversationId, setConversationId] = useState(boot.id);
+  const [createdAt, setCreatedAt] = useState(boot.createdAt);
+  const [draft, setDraft] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmKind, setConfirmKind] = useState<ConfirmKind>(null);
+  const [status, setStatus] = useState<AiStatus | null>(null);
+  const [statusChecking, setStatusChecking] = useState(true);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const busyRef = useRef(false);
-  const mountedRef = useRef(true);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const lastPrompt = useRef('');
+  const copyTimer = useRef<number | null>(null);
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
+  /* ------------------------------------------------------------ status -- */
+
+  const refreshStatus = useCallback(async () => {
+    setStatusChecking(true);
+    const next = await fetchAiStatus();
+    setStatus(next);
+    setStatusChecking(false);
   }, []);
 
   useEffect(() => {
-    const node = scrollRef.current;
-    if (node) node.scrollTop = node.scrollHeight;
-  }, [messages, thinking]);
+    void refreshStatus();
+    return () => {
+      if (copyTimer.current) window.clearTimeout(copyTimer.current);
+    };
+  }, [refreshStatus]);
 
-  function buildContext(): AssistantContext {
+  /* ------------------------------------------------------- persistence -- */
+
+  useEffect(() => {
+    writeJSON(KEYS.activeConversation, conversationId);
+  }, [conversationId]);
+
+  useEffect(() => {
+    // A conversation holding only the welcome line is not worth listing.
+    if (messages.length <= 1) return;
+    const next = upsertConversation(loadConversations(), {
+      id: conversationId,
+      title: '',
+      createdAt,
+      updatedAt: Date.now(),
+      messages,
+    });
+    saveConversations(next);
+  }, [messages, conversationId, createdAt]);
+
+  /* ---------------------------------------------------------- scrolling -- */
+
+  useEffect(() => {
+    const node = scrollRef.current;
+    if (!node) return;
+    node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' });
+  }, [messages, loading]);
+
+  /* ----------------------------------------------------------- helpers -- */
+
+  const buildContext = useCallback((): AssistantContext => {
     const tasks = readJSON<Task[]>(KEYS.tasks, []);
     return {
       notes: readJSON<Note[]>(KEYS.notes, []).length,
       tasks: tasks.length,
       openTasks: tasks.filter((task) => !task.done).length,
       reminders: readJSON<Reminder[]>(KEYS.reminders, []).length,
+      memories: loadMemories().length,
     };
-  }
+  }, []);
 
-  async function submit(raw: string) {
-    const text = raw.trim();
-    if (!text || busyRef.current) return;
+  const pushMessage = useCallback((message: ChatMessage) => {
+    setMessages((previous) => [...previous, message]);
+  }, []);
 
-    busyRef.current = true;
-    setThinking(true);
-    setInput('');
-    setMessages((previous) => [
-      ...previous,
-      { id: uid(), role: 'user', text, at: Date.now() },
-    ]);
+  const startNewChat = useCallback(() => {
+    setConversationId(uid());
+    setCreatedAt(Date.now());
+    setMessages([createWelcomeMessage(uid())]);
+    setError('');
+    setLoading(false);
+    lastPrompt.current = '';
+  }, []);
 
-    try {
-      const reply = await generateReply(text, buildContext());
-      if (!mountedRef.current) return;
-      setMessages((previous) => [
-        ...previous,
-        {
+  const executeCommand = useCallback((command: ParsedCommand): CommandOutcome => {
+    switch (command.kind) {
+      case 'remember': {
+        const result = addMemory(command.payload ?? '', 'command');
+        if (!result.ok) return { text: result.reason };
+        return {
+          text: `Noted. I will remember: "${result.memory.text}". It is stored on this device and listed in the Memory section.`,
+        };
+      }
+      case 'recall':
+        return { text: formatRecall(loadMemories()) };
+      case 'notes': {
+        const count = readJSON<Note[]>(KEYS.notes, []).length;
+        return {
+          text:
+            count === 0
+              ? 'You have no notes yet. Opening the Notes screen so you can add one.'
+              : `Opening your notes — ${count} stored on this device.`,
+          navigate: 'notes',
+        };
+      }
+      case 'tasks': {
+        const tasks = readJSON<Task[]>(KEYS.tasks, []);
+        const open = tasks.filter((task) => !task.done).length;
+        return {
+          text:
+            tasks.length === 0
+              ? 'Your task list is empty. Opening the Tasks screen for you.'
+              : `Opening your tasks — ${tasks.length} total, ${open} still open.`,
+          navigate: 'tasks',
+        };
+      }
+      case 'reminders': {
+        const count = readJSON<Reminder[]>(KEYS.reminders, []).length;
+        return {
+          text:
+            count === 0
+              ? 'No reminders are saved. Opening the Reminders screen so you can add one.'
+              : `Opening your reminders — ${count} scheduled. Notifications arrive in Stage 5.`,
+          navigate: 'reminders',
+        };
+      }
+      case 'new-chat':
+        return { text: 'Starting a fresh conversation.', action: 'new-chat' };
+      case 'clear-chat':
+        return { text: 'Confirm clearing this conversation.', action: 'clear-chat' };
+      case 'forget-all':
+        return { text: 'Confirm forgetting everything I remember.', action: 'forget-all' };
+      default:
+        return { text: 'I could not process that instruction.' };
+    }
+  }, []);
+
+  /* -------------------------------------------------------------- send -- */
+
+  const requestReply = useCallback(
+    async (prompt: string, history: ChatMessage[]) => {
+      setLoading(true);
+      setError('');
+      try {
+        const reply = await generateReply({
+          input: prompt,
+          history,
+          memories: loadMemories(),
+          context: buildContext(),
+          status: status ?? undefined,
+        });
+        pushMessage({
           id: uid(),
           role: 'assistant',
           text: reply.text,
           at: Date.now(),
-        },
-      ]);
-    } finally {
-      busyRef.current = false;
-      if (mountedRef.current) setThinking(false);
-    }
-  }
+          source: reply.source,
+        });
+      } catch (caught) {
+        const friendly =
+          caught instanceof AiError
+            ? caught.message
+            : 'Something went wrong while generating that reply. Please try again.';
+        setError(friendly);
+        pushMessage({
+          id: uid(),
+          role: 'assistant',
+          text: friendly,
+          at: Date.now(),
+          failed: true,
+        });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [buildContext, pushMessage, status],
+  );
+
+  const handleSend = useCallback(
+    async (raw: string) => {
+      const text = raw.trim();
+      if (!text || loading) return;
+
+      const history = messages;
+      lastPrompt.current = text;
+      setDraft('');
+      setError('');
+      pushMessage({ id: uid(), role: 'user', text, at: Date.now() });
+
+      const command = parseCommand(text);
+      if (command) {
+        setLoading(true);
+        await wait(260);
+        const outcome = executeCommand(command);
+        setLoading(false);
+
+        if (outcome.text) {
+          pushMessage({
+            id: uid(),
+            role: 'assistant',
+            text: outcome.text,
+            at: Date.now(),
+            source: 'command',
+          });
+        }
+        if (outcome.action === 'new-chat') {
+          startNewChat();
+          return;
+        }
+        if (outcome.action === 'clear-chat') {
+          setConfirmKind('clear');
+          return;
+        }
+        if (outcome.action === 'forget-all') {
+          setConfirmKind('forget');
+          return;
+        }
+        if (outcome.navigate) {
+          const target = outcome.navigate;
+          window.setTimeout(() => onNavigate(target), 520);
+        }
+        return;
+      }
+
+      await requestReply(text, history);
+    },
+    [executeCommand, loading, messages, onNavigate, pushMessage, requestReply, startNewChat],
+  );
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void submit(input);
+    void handleSend(draft);
   }
 
-  function handleReset() {
-    setMessages([createWelcomeMessage(uid())]);
-    setResetOpen(false);
+  const retryLast = useCallback(async () => {
+    const prompt = lastPrompt.current;
+    if (!prompt || loading) return;
+    const cleaned = messages.filter((message) => !message.failed);
+    const history = cleaned.slice(0, -1);
+    setMessages(cleaned);
+    await requestReply(prompt, history);
+  }, [loading, messages, requestReply]);
+
+  /* ------------------------------------------------------------ actions -- */
+
+  function handleClearConfirmed() {
+    const next = removeConversation(loadConversations(), conversationId);
+    saveConversations(next);
+    setConfirmKind(null);
+    startNewChat();
   }
 
-  const showSuggestions = messages.length <= 1 && !thinking;
+  function handleForgetConfirmed() {
+    clearMemories();
+    setConfirmKind(null);
+    pushMessage({
+      id: uid(),
+      role: 'assistant',
+      text: 'All saved memories have been deleted from this device.',
+      at: Date.now(),
+      source: 'command',
+    });
+  }
+
+  async function copyMessage(message: ChatMessage) {
+    try {
+      await navigator.clipboard.writeText(message.text);
+      setCopiedId(message.id);
+      if (copyTimer.current) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopiedId(null), 1800);
+    } catch {
+      setError('Copying is not available in this browser. Press and hold the message instead.');
+    }
+  }
+
+  const connected = Boolean(status?.connected);
+  const statusLabel = describeStatus(status);
+  const demoMode = status !== null && !connected;
 
   return (
-    <section className="screen screen--chat" aria-label="AI assistant">
+    <section className="screen screen--chat" aria-label="AI Assistant">
       <header className="chat-head">
         <button
           type="button"
@@ -103,59 +348,143 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
           aria-label="Back to home"
           onClick={() => onNavigate('home')}
         >
-          <IconChevronLeft width={20} height={20} />
+          <IconChevronLeft width={18} height={18} />
         </button>
-        <Orb className="orb--mini" active={thinking} />
         <div className="chat-head-text">
-          <h1 className="chat-title">JARVIS</h1>
+          <h1 className="chat-title">Assistant</h1>
           <p className="chat-sub">{AI_ENGINE.name} · Stage {AI_ENGINE.stage}</p>
         </div>
         <button
           type="button"
           className="icon-btn"
-          aria-label="Clear conversation"
-          onClick={() => setResetOpen(true)}
+          aria-label="Chat history"
+          onClick={() => onNavigate('history')}
         >
-          <IconRefresh width={18} height={18} />
+          <IconChat width={18} height={18} />
         </button>
       </header>
 
-      <div className="chat-scroll" ref={scrollRef} role="log" aria-live="polite">
+      <div className="chat-toolbar">
+        <span className={`ai-chip ${connected ? 'ai-chip--on' : 'ai-chip--off'}`}>
+          <span className="ai-dot" aria-hidden="true" />
+          {statusLabel}
+        </span>
+        <button
+          type="button"
+          className="chat-tool"
+          aria-label="Check AI connection"
+          onClick={() => void refreshStatus()}
+          disabled={statusChecking}
+        >
+          <IconRefresh width={15} height={15} />
+        </button>
+      </div>
+
+      <div className="chat-actions">
+        <button type="button" className="chat-action" onClick={startNewChat}>
+          <IconPlus width={15} height={15} />
+          New chat
+        </button>
+        <button
+          type="button"
+          className="chat-action"
+          onClick={() => onNavigate('history')}
+        >
+          <IconChat width={15} height={15} />
+          History
+        </button>
+        <button
+          type="button"
+          className="chat-action chat-action--danger"
+          onClick={() => setConfirmKind('clear')}
+        >
+          <IconTrash width={15} height={15} />
+          Clear chat
+        </button>
+      </div>
+
+      {demoMode && (
+        <p className="demo-note">
+          Demo mode: replies come from a local rule engine, not a real AI model.
+          Add an AI provider key in the app settings to enable real answers.
+        </p>
+      )}
+
+      {error && (
+        <div className="notice notice--error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="link-btn" onClick={() => void retryLast()}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      <div className="chat-scroll" ref={scrollRef}>
         {messages.map((message) => (
           <div
             key={message.id}
-            className={`bubble-row bubble-row--${message.role === 'user' ? 'user' : 'assistant'}`}
+            className={`bubble-row bubble-row--${message.role}${
+              message.failed ? ' bubble-row--failed' : ''
+            }`}
           >
             <span className="bubble-author">
               {message.role === 'user' ? 'You' : 'JARVIS'}
             </span>
             <div className="bubble">{message.text}</div>
-            <span className="bubble-time">{formatMessageTime(message.at)}</span>
+            <div className="bubble-meta">
+              <time className="bubble-time" dateTime={new Date(message.at).toISOString()}>
+                {formatMessageTime(message.at)}
+              </time>
+              {message.source === 'demo' && <span className="bubble-tag">demo</span>}
+              {message.source === 'command' && (
+                <span className="bubble-tag">on-device</span>
+              )}
+              {message.role === 'assistant' && !message.failed && (
+                <button
+                  type="button"
+                  className="bubble-copy"
+                  onClick={() => void copyMessage(message)}
+                  aria-label={`Copy message: ${message.text.slice(0, 40)}`}
+                >
+                  {copiedId === message.id ? 'Copied' : 'Copy'}
+                </button>
+              )}
+              {message.failed && (
+                <button type="button" className="bubble-copy" onClick={() => void retryLast()}>
+                  Retry
+                </button>
+              )}
+            </div>
           </div>
         ))}
 
-        {thinking && (
-          <div className="bubble-row bubble-row--assistant">
-            <span className="bubble-author">JARVIS</span>
-            <div className="bubble bubble--typing" aria-label="JARVIS is composing">
-              <span className="typing" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
+        {loading && (
+          <>
+            <div className="bubble-row bubble-row--assistant">
+              <span className="bubble-author">JARVIS</span>
+              <div className="bubble bubble--typing" aria-hidden="true">
+                <span className="typing">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              </div>
             </div>
-          </div>
+            <p className="chat-status-line" role="status" aria-live="polite">
+              Generating response…
+            </p>
+          </>
         )}
       </div>
 
-      {showSuggestions && (
-        <div className="chips" aria-label="Suggested questions">
+      {messages.length <= 2 && !loading && (
+        <div className="chips" role="group" aria-label="Suggested prompts">
           {SUGGESTIONS.map((suggestion) => (
             <button
               key={suggestion}
               type="button"
               className="chip"
-              onClick={() => void submit(suggestion)}
+              onClick={() => void handleSend(suggestion)}
             >
               {suggestion}
             </button>
@@ -165,39 +494,50 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
 
       <form className="composer" onSubmit={handleSubmit}>
         <div className="composer-field">
-          <label className="sr-only" htmlFor="jarvis-input">
-            Message JARVIS
-          </label>
-          <input
-            id="jarvis-input"
+          <textarea
+            id="chat-input"
+            ref={inputRef}
             className="composer-input"
-            type="text"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
             placeholder="Ask JARVIS anything…"
-            autoComplete="off"
-            maxLength={500}
-            enterKeyHint="send"
+            rows={1}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                void handleSend(draft);
+              }
+            }}
           />
         </div>
         <button
           type="submit"
-          className="send-btn"
+          className="btn btn-primary composer-send"
           aria-label="Send message"
-          disabled={!input.trim() || thinking}
+          disabled={loading || draft.trim().length === 0}
         >
-          <IconSend width={20} height={20} />
+          <IconSend width={18} height={18} />
         </button>
       </form>
 
       <ConfirmDialog
-        open={resetOpen}
-        title="Clear conversation?"
-        message="This removes the chat history stored on this device. Notes, tasks and reminders are not affected."
-        confirmLabel="Clear chat"
+        open={confirmKind === 'clear'}
+        title="Clear this conversation?"
+        message="Every message in the current conversation will be removed from this device and the conversation will be deleted from your history."
+        confirmLabel="Clear conversation"
         destructive
-        onConfirm={handleReset}
-        onCancel={() => setResetOpen(false)}
+        onConfirm={handleClearConfirmed}
+        onCancel={() => setConfirmKind(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmKind === 'forget'}
+        title="Forget all memories?"
+        message="JARVIS will delete every saved fact from this device. This cannot be undone."
+        confirmLabel="Forget everything"
+        destructive
+        onConfirm={handleForgetConfirmed}
+        onCancel={() => setConfirmKind(null)}
       />
     </section>
   );
