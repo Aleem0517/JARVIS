@@ -10,7 +10,8 @@ import {
 } from '../lib/storage';
 import { describeStatus, fetchAiStatus } from '../lib/aiEngine';
 import { loadMemories } from '../lib/memory';
-import { loadConversations } from '../lib/conversations';
+import { loadConversations, saveConversations } from '../lib/conversations';
+import { loadNotes, loadTasks, saveTasks } from '../lib/records';
 import { RATE_RANGE, VOLUME_RANGE, useVoicePreferences } from '../lib/voiceSettings';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -18,9 +19,11 @@ import { ScreenHead } from '../components/ScreenHead';
 import {
   IconChat,
   IconChevronRight,
+  IconNotes,
   IconReminder,
   IconShield,
   IconSpark,
+  IconTasks,
   IconTrash,
 } from '../components/Icons';
 import { IconMic, IconSpeaker, IconStop } from '../components/VoiceIcons';
@@ -39,6 +42,7 @@ export default function SettingsScreen({
   onDataCleared,
 }: SettingsScreenProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [dataAction, setDataAction] = useState<'completed' | 'chats' | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [status, setStatus] = useState('');
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
@@ -59,12 +63,17 @@ export default function SettingsScreen({
   const stats = useMemo(() => {
     void refreshToken; // recompute after clearing local data
     const usage = storageStats();
+    const tasks = loadTasks();
+    const conversations = loadConversations();
+    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
     return {
       notes: readJSON<Note[]>(KEYS.notes, []).length,
-      tasks: readJSON<Task[]>(KEYS.tasks, []).length,
+      tasks: tasks.length,
+      completed: tasks.filter((task) => task.done).length,
       reminders: readJSON<Reminder[]>(KEYS.reminders, []).length,
       memories: loadMemories().length,
-      conversations: loadConversations().length,
+      conversations: conversations.length,
+      oldChats: conversations.filter((item) => item.updatedAt < cutoff).length,
       bytes: usage.bytes,
     };
   }, [refreshToken]);
@@ -82,6 +91,51 @@ export default function SettingsScreen({
     setRefreshToken((value) => value + 1);
     setConfirmOpen(false);
     setStatus('All local JARVIS data cleared.');
+  }
+
+  /** Downloads a JSON copy of notes and tasks. Nothing leaves the device. */
+  function exportProductivity() {
+    const notes = loadNotes();
+    const tasks = loadTasks();
+    const payload = {
+      app: `${APP_NAME} ${APP_VERSION}`,
+      exportedAt: new Date().toISOString(),
+      notes,
+      tasks,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `jarvis-export-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setStatus(`Exported ${notes.length} notes and ${tasks.length} tasks.`);
+  }
+
+  function handleClearCompleted() {
+    const tasks = loadTasks();
+    const remaining = tasks.filter((task) => !task.done);
+    const removed = tasks.length - remaining.length;
+    saveTasks(remaining);
+    setDataAction(null);
+    setRefreshToken((value) => value + 1);
+    setStatus(`${removed} completed ${removed === 1 ? 'task' : 'tasks'} cleared.`);
+  }
+
+  function handleClearChats() {
+    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const conversations = loadConversations();
+    const kept = conversations.filter((item) => item.updatedAt >= cutoff);
+    const removed = conversations.length - kept.length;
+    saveConversations(kept);
+    setDataAction(null);
+    setRefreshToken((value) => value + 1);
+    setStatus(`${removed} old ${removed === 1 ? 'conversation' : 'conversations'} cleared.`);
   }
 
   return (
@@ -406,6 +460,51 @@ export default function SettingsScreen({
         </button>
       </section>
 
+      <section className="settings-group" aria-labelledby="productivity-title">
+        <div className="block-head">
+          <h2 className="block-title" id="productivity-title">
+            Productivity data
+          </h2>
+          <span className="block-note">{formatBytes(stats.bytes)} used</span>
+        </div>
+        <div className="settings-actions">
+          <button type="button" className="btn btn-ghost" onClick={exportProductivity}>
+            <IconNotes width={17} height={17} />
+            Export notes &amp; tasks
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setDataAction('completed')}
+            disabled={stats.completed === 0}
+          >
+            <IconTasks width={17} height={17} />
+            Clear completed tasks ({stats.completed})
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setDataAction('chats')}
+            disabled={stats.oldChats === 0}
+          >
+            <IconChat width={17} height={17} />
+            Clear old chats ({stats.oldChats})
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => onNavigate('reminders')}>
+            <IconReminder width={17} height={17} />
+            Manage reminders
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => onNavigate('memory')}>
+            <IconSpark width={17} height={17} />
+            Manage memories
+          </button>
+        </div>
+        <p className="voice-note">
+          Export writes a JSON copy of your notes and tasks to this device. Nothing
+          is uploaded, and chats older than seven days can be cleared here.
+        </p>
+      </section>
+
       <section className="settings-group" aria-labelledby="about-title">
         <div className="block-head">
           <h2 className="block-title" id="about-title">
@@ -449,6 +548,26 @@ export default function SettingsScreen({
       </p>
 
       <p className="footnote">{APP_NAME} {APP_VERSION}</p>
+
+      <ConfirmDialog
+        open={dataAction === 'completed'}
+        title="Clear completed tasks?"
+        message={`${stats.completed} completed ${stats.completed === 1 ? 'task' : 'tasks'} will be deleted. Pending tasks are kept.`}
+        confirmLabel="Clear completed"
+        destructive
+        onConfirm={handleClearCompleted}
+        onCancel={() => setDataAction(null)}
+      />
+
+      <ConfirmDialog
+        open={dataAction === 'chats'}
+        title="Clear old conversations?"
+        message={`${stats.oldChats} ${stats.oldChats === 1 ? 'conversation' : 'conversations'} not used in the last seven days will be deleted from this device.`}
+        confirmLabel="Clear old chats"
+        destructive
+        onConfirm={handleClearChats}
+        onCancel={() => setDataAction(null)}
+      />
 
       <ConfirmDialog
         open={confirmOpen}
