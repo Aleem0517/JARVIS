@@ -27,6 +27,10 @@ export const KEYS = {
   notificationLog: `${PREFIX}notification-log`,
   callLog: `${PREFIX}call-log`,
   pendingCall: `${PREFIX}pending-call`,
+  // Stage 6
+  preferences: `${PREFIX}preferences`,
+  automations: `${PREFIX}automations`,
+  automationRuns: `${PREFIX}automation-runs`,
 } as const;
 
 export const ALL_KEYS: string[] = Object.values(KEYS);
