@@ -16,7 +16,9 @@ export type Screen =
   | 'settings'
   | 'memory'
   | 'history'
-  | 'voice';
+  | 'voice'
+  | 'calls'
+  | 'contacts';
 
 export type Priority = 'low' | 'medium' | 'high';
 
@@ -148,5 +150,58 @@ export const THEME_OPTIONS: ThemeOption[] = [
 ];
 
 export const APP_NAME = 'JARVIS';
-export const APP_VERSION = '4.0';
-export const APP_STAGE = 'Stage 4';
+export const APP_VERSION = '5.0';
+export const APP_STAGE = 'Stage 5';
+
+/* ---------------------------------------------------------------- Stage 5 */
+
+/** A manually saved contact. JARVIS never reads the device address book. */
+export interface Contact {
+  id: string;
+  name: string;
+  /** Dialled digits with an optional leading `+`. */
+  phone: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
+ * A dialer handoff JARVIS opened. This is deliberately *not* called call
+ * history: the browser cannot read the device call log, so the UI labels these
+ * as handoffs initiated from JARVIS.
+ */
+export interface CallHandoff {
+  id: string;
+  name: string;
+  phone: string;
+  at: number;
+}
+
+/** A prepared call waiting for the user's confirmation on the Calls screen. */
+export interface PendingCall {
+  name: string;
+  phone: string;
+  requestedAt: number;
+  source: 'voice' | 'command' | 'contact';
+}
+
+export interface NotificationPreferences {
+  enabled: boolean;
+  reminders: boolean;
+  tasks: boolean;
+  /** Minutes before a reminder's time that JARVIS may notify. */
+  leadMinutes: number;
+}
+
+export type NotificationPermissionState =
+  | 'unsupported'
+  | 'default'
+  | 'granted'
+  | 'denied';
+
+export interface NotificationSweepResult {
+  delivered: number;
+  /** Due items that could not be delivered in this sweep. */
+  pending: number;
+  reason?: string;
+}

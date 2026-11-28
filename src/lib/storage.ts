@@ -21,6 +21,12 @@ export const KEYS = {
   activeConversation: `${PREFIX}active-conversation`,
   // Stage 3
   voice: `${PREFIX}voice`,
+  // Stage 5
+  contacts: `${PREFIX}contacts`,
+  notifications: `${PREFIX}notifications`,
+  notificationLog: `${PREFIX}notification-log`,
+  callLog: `${PREFIX}call-log`,
+  pendingCall: `${PREFIX}pending-call`,
 } as const;
 
 export const ALL_KEYS: string[] = Object.values(KEYS);
