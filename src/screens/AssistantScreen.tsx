@@ -12,6 +12,8 @@ import {
 } from '../lib/aiEngine';
 import type { AssistantContext } from '../lib/aiEngine';
 import { parseCommand } from '../lib/commands';
+import { confirmAutomation, describeRun, routeMessage } from '../lib/brain';
+import type { Automation, AutomationRun } from '../lib/automation';
 import { applyClarification, applyConfirm, runCommand } from '../lib/commandRunner';
 import type { CommandConfirm, PendingClarification } from '../lib/commandRunner';
 import { clearMemories, loadMemories } from '../lib/memory';
@@ -272,6 +274,27 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
         return;
       }
 
+      // Stage 6 — automations are matched before the AI engine sees the sentence.
+      const routed = routeMessage(text, { source: 'chat', command: null });
+      if (routed.run && routed.automation) {
+        const { run, automation } = routed;
+        pushMessage({
+          id: uid(),
+          role: 'assistant',
+          text: describeRun(run),
+          at: Date.now(),
+          source: 'command',
+        });
+        if (run.status === 'waiting-confirmation') {
+          setAutomationPending({ run, automation });
+        }
+        if (run.navigate) {
+          const target = run.navigate;
+          window.setTimeout(() => onNavigate(target), 520);
+        }
+        return;
+      }
+
       await requestReply(text, history);
     },
     [loading, messages, onNavigate, pendingClarify, pushMessage, requestReply, startNewChat],
@@ -292,6 +315,33 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
   }, [loading, messages, requestReply]);
 
   /* ------------------------------------------------------------ actions -- */
+
+  /* -------------------------------------------------- Stage 6 automation -- */
+
+  const [automationPending, setAutomationPending] = useState<{
+    run: AutomationRun;
+    automation: Automation;
+  } | null>(null);
+
+  /** Continues or cancels a routine that paused for confirmation in chat. */
+  function handleAutomationDecision(decision: 'confirm' | 'cancel') {
+    const pending = automationPending;
+    if (!pending) return;
+    setAutomationPending(null);
+    void confirmAutomation(pending.run, pending.automation, decision).then((run) => {
+      pushMessage({
+        id: uid(),
+        role: 'assistant',
+        text: describeRun(run),
+        at: Date.now(),
+        source: 'command',
+      });
+      if (run.navigate) {
+        const target = run.navigate;
+        window.setTimeout(() => onNavigate(target), 520);
+      }
+    });
+  }
 
   function handleCommandConfirm() {
     const pending = pendingConfirm;
@@ -657,6 +707,19 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
           <IconSend width={18} height={18} />
         </button>
       </form>
+
+      <ConfirmDialog
+        open={automationPending !== null}
+        title={automationPending ? automationPending.automation.name : ''}
+        message={
+          automationPending?.run.summary ||
+          'JARVIS will continue this automation using your saved data.'
+        }
+        confirmLabel="Continue"
+        destructive={false}
+        onConfirm={() => handleAutomationDecision('confirm')}
+        onCancel={() => handleAutomationDecision('cancel')}
+      />
 
       <ConfirmDialog
         open={pendingConfirm !== null}
