@@ -22,6 +22,9 @@ import {
 } from '../lib/conversations';
 import { KEYS, readJSON, uid, writeJSON } from '../lib/storage';
 import { formatMessageTime } from '../lib/time';
+import { useVoicePreferences } from '../lib/voiceSettings';
+import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
+import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
   IconChat,
@@ -31,6 +34,13 @@ import {
   IconSend,
   IconTrash,
 } from '../components/Icons';
+import {
+  IconMic,
+  IconPause,
+  IconPlay,
+  IconSpeaker,
+  IconStop,
+} from '../components/VoiceIcons';
 
 interface AssistantScreenProps {
   onNavigate: (screen: Screen) => void;
@@ -74,6 +84,28 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastPrompt = useRef('');
   const copyTimer = useRef<number | null>(null);
+
+  /* ------------------------------------------------------------- voice -- */
+
+  const { prefs: voicePrefs } = useVoicePreferences();
+  const tts = useSpeechSynthesis(voicePrefs);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const dictationBase = useRef('');
+
+  // Speech-to-text: recognised words land in the composer so they stay editable.
+  const recognition = useSpeechRecognition({
+    onTranscript: (live) => {
+      const base = dictationBase.current;
+      setDraft(base ? `${base} ${live}`.trim() : live);
+    },
+    onFinal: (text) => {
+      const base = dictationBase.current;
+      setDraft(base ? `${base} ${text}`.trim() : text);
+    },
+  });
+
+  // Leaving the assistant must never leave the voice playing.
+  useEffect(() => () => tts.stop(), [tts.stop]);
 
   /* ------------------------------------------------------------ status -- */
 
@@ -211,13 +243,18 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
           context: buildContext(),
           status: status ?? undefined,
         });
-        pushMessage({
+        const replyMessage: ChatMessage = {
           id: uid(),
           role: 'assistant',
           text: reply.text,
           at: Date.now(),
           source: reply.source,
-        });
+        };
+        pushMessage(replyMessage);
+        if (voicePrefs.autoSpeak) {
+          setSpeakingId(replyMessage.id);
+          tts.speak(reply.text, { onEnd: () => setSpeakingId(null) });
+        }
       } catch (caught) {
         const friendly =
           caught instanceof AiError
@@ -235,7 +272,7 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
         setLoading(false);
       }
     },
-    [buildContext, pushMessage, status],
+    [buildContext, pushMessage, status, tts, voicePrefs.autoSpeak],
   );
 
   const handleSend = useCallback(
@@ -339,6 +376,25 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
   const statusLabel = describeStatus(status);
   const demoMode = status !== null && !connected;
 
+  function speakMessage(message: ChatMessage) {
+    if (speakingId === message.id && (tts.speaking || tts.paused)) {
+      tts.stop();
+      setSpeakingId(null);
+      return;
+    }
+    setSpeakingId(message.id);
+    tts.speak(message.text, { onEnd: () => setSpeakingId(null) });
+  }
+
+  function toggleMic() {
+    if (recognition.listening || recognition.starting) {
+      recognition.stop();
+      return;
+    }
+    dictationBase.current = draft.trim();
+    recognition.start();
+  }
+
   return (
     <section className="screen screen--chat" aria-label="AI Assistant">
       <header className="chat-head">
@@ -352,7 +408,7 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
         </button>
         <div className="chat-head-text">
           <h1 className="chat-title">Assistant</h1>
-          <p className="chat-sub">{AI_ENGINE.name} · Stage {AI_ENGINE.stage}</p>
+          <p className="chat-sub">{AI_ENGINE.name}</p>
         </div>
         <button
           type="button"
@@ -395,12 +451,47 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
         </button>
         <button
           type="button"
+          className="chat-action"
+          onClick={() => onNavigate('voice')}
+        >
+          <IconMic width={15} height={15} />
+          Voice mode
+        </button>
+        <button
+          type="button"
           className="chat-action chat-action--danger"
           onClick={() => setConfirmKind('clear')}
         >
           <IconTrash width={15} height={15} />
           Clear chat
         </button>
+        {(tts.speaking || tts.paused) && (
+          <>
+            <button
+              type="button"
+              className="chat-action"
+              onClick={tts.paused ? tts.resume : tts.pause}
+            >
+              {tts.paused ? (
+                <IconPlay width={15} height={15} />
+              ) : (
+                <IconPause width={15} height={15} />
+              )}
+              {tts.paused ? 'Resume' : 'Pause'}
+            </button>
+            <button
+              type="button"
+              className="chat-action chat-action--danger"
+              onClick={() => {
+                tts.stop();
+                setSpeakingId(null);
+              }}
+            >
+              <IconStop width={15} height={15} />
+              Stop speaking
+            </button>
+          </>
+        )}
       </div>
 
       {demoMode && (
@@ -408,6 +499,24 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
           Demo mode: replies come from a local rule engine, not a real AI model.
           Add an AI provider key in the app settings to enable real answers.
         </p>
+      )}
+
+      {tts.error && (
+        <div className="notice notice--error" role="alert">
+          <span>{tts.error}</span>
+          <button type="button" className="link-btn" onClick={tts.clearError}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {recognition.error && recognition.error.kind !== 'aborted' && (
+        <div className="notice notice--error" role="alert">
+          <span>{recognition.error.message}</span>
+          <button type="button" className="link-btn" onClick={recognition.clearError}>
+            Dismiss
+          </button>
+        </div>
       )}
 
       {error && (
@@ -447,6 +556,27 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
                   aria-label={`Copy message: ${message.text.slice(0, 40)}`}
                 >
                   {copiedId === message.id ? 'Copied' : 'Copy'}
+                </button>
+              )}
+              {message.role === 'assistant' && !message.failed && tts.supported && (
+                <button
+                  type="button"
+                  className={`bubble-copy bubble-speak${
+                    speakingId === message.id && tts.speaking ? ' bubble-speak--active' : ''
+                  }`}
+                  onClick={() => speakMessage(message)}
+                  aria-label={
+                    speakingId === message.id && tts.speaking
+                      ? 'Stop speaking this response'
+                      : 'Speak this response aloud'
+                  }
+                >
+                  {speakingId === message.id && tts.speaking ? (
+                    <IconStop width={13} height={13} />
+                  ) : (
+                    <IconSpeaker width={13} height={13} />
+                  )}
+                  {speakingId === message.id && tts.speaking ? 'Stop' : 'Speak'}
                 </button>
               )}
               {message.failed && (
@@ -492,8 +622,47 @@ export default function AssistantScreen({ onNavigate }: AssistantScreenProps) {
         </div>
       )}
 
+      {recognition.status !== 'idle' && (
+        <div className="listen-bar" role="status" aria-live="polite">
+          <span className="listen-waves" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="listen-text">
+            {recognition.starting ? 'Requesting microphone…' : 'Listening — speak now'}
+          </span>
+          <button type="button" className="listen-stop" onClick={recognition.stop}>
+            Stop listening
+          </button>
+        </div>
+      )}
+
+      {!recognition.supported && (
+        <p className="listen-hint">
+          Voice input is not available in this browser. Typing works exactly as before.
+        </p>
+      )}
+
       <form className="composer" onSubmit={handleSubmit}>
         <div className="composer-field">
+          <button
+            type="button"
+            className={`mic-btn${recognition.listening ? ' mic-btn--live' : ''}`}
+            onClick={toggleMic}
+            aria-pressed={recognition.listening}
+            aria-label={recognition.listening ? 'Stop listening' : 'Start voice input'}
+            title={
+              recognition.supported
+                ? 'Speak instead of typing'
+                : 'Voice input is not supported in this browser'
+            }
+            disabled={!recognition.supported}
+          >
+            <IconMic width={18} height={18} />
+          </button>
           <textarea
             id="chat-input"
             ref={inputRef}
