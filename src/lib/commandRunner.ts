@@ -10,8 +10,8 @@
  *  - Destructive actions return a confirmation request; nothing is deleted until
  *    the user confirms in the UI (voice requests cannot confirm, so they hand
  *    over to the Assistant screen instead).
- *  - Reminders are stored and listed, and the reply states that notifications
- *    are not delivered yet — Stage 5 owns delivery.
+ *  - Reminders and task deadlines are stored, listed and handed to the Stage 5
+ *    notification engine; nothing here claims a notification was delivered.
  */
 import type { Note, Priority, Reminder, Screen, Task } from '../types';
 import { DEFAULT_NOTE_CATEGORY, PRIORITY_LABEL } from '../types';
@@ -32,6 +32,19 @@ import {
 import { parseWhen } from './nlDate';
 import { answerFromNotes, rewriteNote, summariseNote } from './noteAi';
 import { uid } from './storage';
+import {
+  findContactByName,
+  formatPhone,
+  isValidPhone,
+  loadContacts,
+  removeContact,
+  saveContacts,
+  searchContacts,
+  sortContacts,
+  splitContactPhrase,
+  upsertContact,
+} from './contacts';
+import { dialerSupport, loadHandoffs, openDialer } from './dialer';
 
 /* --------------------------------------------------------------- outcomes */
 
@@ -40,12 +53,17 @@ export type ConfirmAction =
   | { kind: 'delete-task'; id: string; label: string }
   | { kind: 'delete-reminder'; id: string; label: string }
   | { kind: 'clear-completed'; count: number }
-  | { kind: 'apply-rewrite'; id: string; label: string; text: string };
+  | { kind: 'apply-rewrite'; id: string; label: string; text: string }
+  /* Stage 5 */
+  | { kind: 'delete-contact'; id: string; label: string }
+  | { kind: 'confirm-call'; name: string; phone: string };
 
 export interface CommandConfirm {
   title: string;
   message: string;
   confirmLabel: string;
+  /** Defaults to destructive styling; calls set this false. */
+  danger?: boolean;
   action: ConfirmAction;
 }
 
@@ -60,12 +78,21 @@ export type ClarificationIntent =
   | 'delete-reminder'
   | 'delete-note'
   | 'summarise-note'
-  | 'rewrite-note';
+  | 'rewrite-note'
+  | 'call-contact'
+  | 'save-contact';
 
 export interface PendingClarification {
   intent: ClarificationIntent;
   question: string;
-  data?: { title?: string; due?: string; priority?: Priority; datetime?: string };
+  data?: {
+    title?: string;
+    due?: string;
+    priority?: Priority;
+    datetime?: string;
+    name?: string;
+    phone?: string;
+  };
 }
 
 export interface CommandOutcome {
@@ -650,6 +677,162 @@ export function runCommand(command: ParsedCommand, options: RunOptions = {}): Co
       };
     }
 
+    /* -------------------------------------------------- calls & contacts */
+
+    case 'show-contacts': {
+      const contacts = loadContacts();
+      if (contacts.length === 0) {
+        return {
+          reply:
+            'No contacts are saved yet. Open Contacts to add a name and number, or give me a number and I can prepare the call.',
+          navigate: 'contacts',
+        };
+      }
+
+      const matches = command.query ? searchContacts(contacts, command.query) : sortContacts(contacts);
+      if (matches.length === 0) {
+        return {
+          reply: `No saved contact matches “${command.query}”. You can add them on the Contacts screen.`,
+          navigate: 'contacts',
+        };
+      }
+
+      const lines = matches
+        .slice(0, 5)
+        .map((contact) => `• ${contact.name} — ${formatPhone(contact.phone)}`);
+      const rest = matches.length > 5 ? `\n…and ${matches.length - 5} more.` : '';
+      return {
+        reply: `${command.query ? 'Matching contacts' : 'Saved contacts'}:\n${lines.join('\n')}${rest}\nSay “call ${matches[0].name}” to prepare a call.`,
+        navigate: 'contacts',
+      };
+    }
+
+    case 'show-calls': {
+      const handoffs = loadHandoffs();
+      if (handoffs.length === 0) {
+        return {
+          reply:
+            'No dialer handoffs yet. I cannot see your phone’s own call history — only numbers I have passed to the dialer.',
+          navigate: 'calls',
+        };
+      }
+      const lines = handoffs
+        .slice(0, 5)
+        .map(
+          (entry) =>
+            `• ${entry.name ? `${entry.name} — ` : ''}${formatPhone(entry.phone)} (${new Date(entry.at).toLocaleString()})`,
+        );
+      return {
+        reply: `Recent dialer handoffs:\n${lines.join('\n')}`,
+        navigate: 'calls',
+      };
+    }
+
+    case 'open-dialer': {
+      const support = dialerSupport();
+      if (!support.supported) {
+        return { reply: support.reason, navigate: 'calls' };
+      }
+      return {
+        reply:
+          'Calls is open. Tap “Open dialer” to hand off to your phone — I cannot place a call from the browser, and I never dial without your tap.',
+        navigate: 'calls',
+      };
+    }
+
+    case 'call-contact': {
+      const target = command.target.trim();
+      if (!target) {
+        return {
+          clarify: {
+            intent: 'call-contact',
+            question: 'Who should I prepare a call for? Give me a saved contact name or a phone number.',
+          },
+          navigate: 'calls',
+        };
+      }
+
+      const match = findContactByName(loadContacts(), target);
+      if (!match) {
+        return {
+          clarify: {
+            intent: 'call-contact',
+            question: `I have no saved contact called “${target}”. What number should I use? You can also save them on the Contacts screen.`,
+            data: { name: target },
+          },
+          navigate: 'calls',
+        };
+      }
+
+      return {
+        reply: `Ready to prepare a call to ${match.name} at ${formatPhone(match.phone)}. Confirm below and your phone’s dialer will open.`,
+        confirm: {
+          title: 'Prepare call?',
+          message: `${match.name} — ${formatPhone(match.phone)}. Your phone’s dialer will open; the call itself stays in your hands.`,
+          confirmLabel: 'Open dialer',
+          danger: false,
+          action: { kind: 'confirm-call', name: match.name, phone: match.phone },
+        },
+        navigate: 'calls',
+      };
+    }
+
+    case 'dial-number': {
+      if (!isValidPhone(command.number)) {
+        return {
+          reply: `“${command.number}” does not look like a dialable number. Include at least 5 digits, for example 07123 456789.`,
+          navigate: 'calls',
+        };
+      }
+
+      const pretty = formatPhone(command.number);
+      return {
+        reply: `Ready to dial ${pretty}. Confirm below and your phone’s dialer will open.`,
+        confirm: {
+          title: 'Prepare call?',
+          message: `${command.name ? `${command.name} — ` : ''}${pretty}. Your phone’s dialer will open; you start the call there.`,
+          confirmLabel: 'Open dialer',
+          danger: false,
+          action: { kind: 'confirm-call', name: command.name ?? '', phone: command.number },
+        },
+        navigate: 'calls',
+      };
+    }
+
+    case 'save-contact': {
+      const name = command.name?.trim() ?? '';
+      const phone = command.phone?.trim() ?? '';
+
+      if (!name || !phone) {
+        return {
+          clarify: {
+            intent: 'save-contact',
+            question:
+              'I need a name and a number to save a contact. For example: “save contact Alex 07123 456789”.',
+            data: { name: name || undefined, phone: phone || undefined },
+          },
+          navigate: 'contacts',
+        };
+      }
+
+      if (!isValidPhone(phone)) {
+        return {
+          reply: `“${phone}” is not a dialable number, so I did not save it. Include at least 5 digits.`,
+          navigate: 'contacts',
+        };
+      }
+
+      const existing = findContactByName(loadContacts(), name);
+      const next = upsertContact(loadContacts(), { id: existing?.id, name, phone });
+      saveContacts(next);
+      const saved = next.find((contact) => contact.name === name) ?? next[0];
+      return {
+        reply: `${existing ? 'Updated' : 'Saved'} ${saved.name} — ${formatPhone(saved.phone)} in your contacts.`,
+        changed: true,
+        navigate: 'contacts',
+      };
+    }
+
     /* ----------------------------------------------------------- memory */
 
     case 'remember': {
@@ -790,6 +973,21 @@ export function applyClarification(
       return { kind: 'summarise-note', target: text };
     case 'rewrite-note':
       return { kind: 'rewrite-note', target: text };
+    case 'call-contact': {
+      if (isValidPhone(text)) {
+        return { kind: 'dial-number', number: text, name: pending.data?.name };
+      }
+      return { kind: 'call-contact', target: text };
+    }
+    case 'save-contact': {
+      const split = splitContactPhrase(text);
+      return {
+        kind: 'save-contact',
+        name: pending.data?.name || split.name || undefined,
+        phone:
+          split.phone || (isValidPhone(text) ? text : '') || pending.data?.phone || undefined,
+      };
+    }
     default:
       return null;
   }
@@ -863,6 +1061,27 @@ export function applyConfirm(action: ConfirmAction): CommandOutcome {
         changed: true,
         navigate: 'notes',
       };
+    }
+    case 'delete-contact': {
+      const contacts = loadContacts();
+      const next = removeContact(contacts, action.id);
+      if (next.length === contacts.length) {
+        return {
+          reply: `${action.label} was already removed.`,
+          changed: true,
+          navigate: 'contacts',
+        };
+      }
+      saveContacts(next);
+      return {
+        reply: `Deleted the contact ${action.label}.`,
+        changed: true,
+        navigate: 'contacts',
+      };
+    }
+    case 'confirm-call': {
+      const result = openDialer(action.phone, action.name);
+      return { reply: result.message, changed: result.ok, navigate: 'calls' };
     }
     default:
       return { reply: 'Nothing was changed.' };
