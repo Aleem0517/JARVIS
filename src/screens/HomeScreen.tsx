@@ -1,13 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentType, SVGProps } from 'react';
-import type { Note, Reminder, Screen, Task } from '../types';
-import { APP_VERSION } from '../types';
-import { KEYS, isStorageAvailable, readJSON } from '../lib/storage';
+import type { Screen } from '../types';
+import { isStorageAvailable } from '../lib/storage';
+import {
+  loadNotes,
+  loadReminders,
+  loadTasks,
+  sortNotes,
+  taskStats,
+  upcomingReminders,
+} from '../lib/records';
 import { formatClock, formatDateLine, formatUptime } from '../lib/time';
 import { Orb } from '../components/Orb';
 import {
   IconChat,
   IconNotes,
+  IconPlus,
   IconReminder,
   IconTasks,
 } from '../components/Icons';
@@ -22,6 +30,12 @@ interface QuickCard {
   Icon: IconComponent;
   /** Spans both columns — used for the Voice Mode entry. */
   wide?: boolean;
+}
+
+interface QuickAction {
+  id: Screen;
+  label: string;
+  Icon: IconComponent;
 }
 
 interface HomeScreenProps {
@@ -52,45 +66,46 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
   }, []);
 
   // Read once per mount: the counts cannot change while Home is on screen.
-  const counts = useMemo(() => {
-    const tasks = readJSON<Task[]>(KEYS.tasks, []);
+  const data = useMemo(() => {
+    const tasks = loadTasks();
+    const notes = loadNotes();
+    const reminders = loadReminders();
     return {
-      notes: readJSON<Note[]>(KEYS.notes, []).length,
-      tasks: tasks.length,
-      openTasks: tasks.filter((task) => !task.done).length,
-      reminders: readJSON<Reminder[]>(KEYS.reminders, []).length,
+      notes,
+      reminders,
+      stats: taskStats(tasks),
+      upcoming: upcomingReminders(reminders).length,
+      recentNotes: sortNotes(notes, 'newest').slice(0, 2),
+      openTasks: tasks.filter((task) => !task.done).slice(0, 3),
     };
   }, []);
 
   const storageReady = useMemo(() => isStorageAvailable(), []);
-  const uptimeSeconds = Math.max(
-    0,
-    Math.floor((now.getTime() - mountedAt) / 1000),
-  );
+  const uptimeSeconds = Math.max(0, Math.floor((now.getTime() - mountedAt) / 1000));
 
   const quickCards: QuickCard[] = [
     {
       id: 'assistant',
       label: 'AI Assistant',
-      hint: 'Demo engine ready',
+      hint: 'Chat and command',
       Icon: IconChat,
     },
     {
       id: 'notes',
       label: 'Notes',
-      hint: `${counts.notes} saved`,
+      hint: `${data.notes.length} saved`,
       Icon: IconNotes,
     },
     {
       id: 'tasks',
       label: 'Tasks',
-      hint: `${counts.openTasks} open`,
+      hint: `${data.stats.pending} pending`,
       Icon: IconTasks,
     },
     {
       id: 'reminders',
       label: 'Reminders',
-      hint: `${counts.reminders} scheduled`,
+      hint: `${data.upcoming} upcoming`,
       Icon: IconReminder,
     },
     {
@@ -100,6 +115,14 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
       Icon: IconMic,
       wide: true,
     },
+  ];
+
+  const quickActions: QuickAction[] = [
+    { id: 'notes', label: 'Create Note', Icon: IconNotes },
+    { id: 'tasks', label: 'Add Task', Icon: IconTasks },
+    { id: 'reminders', label: 'Create Reminder', Icon: IconReminder },
+    { id: 'assistant', label: 'Open AI Assistant', Icon: IconChat },
+    { id: 'voice', label: 'Start Voice Mode', Icon: IconMic },
   ];
 
   return (
@@ -138,6 +161,105 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
           START CHAT
         </button>
       </div>
+
+      <section className="block" aria-labelledby="command-centre-title">
+        <div className="block-head">
+          <h2 className="block-title" id="command-centre-title">
+            Command centre
+          </h2>
+          <span className="block-note">Today</span>
+        </div>
+
+        <div className="metric-grid">
+          <div className="metric">
+            <span className="metric-value">{data.stats.total}</span>
+            <span className="metric-label">Total tasks</span>
+          </div>
+          <div className="metric">
+            <span className="metric-value">{data.stats.pending}</span>
+            <span className="metric-label">Pending</span>
+          </div>
+          <div className="metric">
+            <span className="metric-value">{data.stats.done}</span>
+            <span className="metric-label">Completed</span>
+          </div>
+          <div className="metric">
+            <span className="metric-value">{data.upcoming}</span>
+            <span className="metric-label">Upcoming reminders</span>
+          </div>
+        </div>
+
+        <div className="panel progress-panel">
+          <div className="progress-head">
+            <span className="status-key">Today&apos;s productivity</span>
+            <span className="status-val">{data.stats.percent}%</span>
+          </div>
+          <div
+            className="progress"
+            role="progressbar"
+            aria-valuenow={data.stats.percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Today's productivity progress"
+          >
+            <div className="progress-bar" style={{ width: `${data.stats.percent}%` }} />
+          </div>
+          <p className="progress-note">
+            {data.stats.doneToday} completed today · {data.stats.dueToday} due today
+            {data.stats.overdue > 0 ? ` · ${data.stats.overdue} overdue` : ''}
+          </p>
+        </div>
+
+        <div className="quick-actions" role="group" aria-label="Quick actions">
+          {quickActions.map(({ id, label, Icon }) => (
+            <button
+              key={`${id}-${label}`}
+              type="button"
+              className="quick-action"
+              onClick={() => onNavigate(id)}
+            >
+              <Icon width={16} height={16} />
+              {label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="block" aria-labelledby="briefing-title">
+        <div className="block-head">
+          <h2 className="block-title" id="briefing-title">
+            Briefing
+          </h2>
+          <span className="block-note">Local data</span>
+        </div>
+
+        <div className="panel">
+          <div className="status-row">
+            <span className="status-key">Open tasks</span>
+            <span className="status-val">
+              {data.openTasks.length === 0
+                ? 'Nothing pending'
+                : data.openTasks.map((task) => task.title).join(' · ')}
+            </span>
+          </div>
+          <div className="status-row">
+            <span className="status-key">Recent notes</span>
+            <span className="status-val">
+              {data.recentNotes.length === 0
+                ? 'No notes yet'
+                : data.recentNotes.map((note) => note.title).join(' · ')}
+            </span>
+          </div>
+          <div className="status-row">
+            <span className="status-key">Next reminder</span>
+            <span className="status-val">
+              {data.upcoming === 0
+                ? 'None scheduled'
+                : `${data.upcoming} scheduled`}
+            </span>
+          </div>
+        </div>
+      </section>
 
       <section className="block" aria-labelledby="quick-access-title">
         <div className="block-head">
@@ -181,7 +303,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
           </div>
           <div className="status-row">
             <span className="status-key">AI engine</span>
-            <span className="status-val">Demo fallback ready</span>
+            <span className="status-val">Provider-ready · demo fallback</span>
           </div>
           <div className="status-row">
             <span className="status-key">Local memory</span>
@@ -192,7 +314,8 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
           <div className="status-row">
             <span className="status-key">Stored items</span>
             <span className="status-val">
-              {counts.notes} notes · {counts.tasks} tasks · {counts.reminders} reminders
+              {data.notes.length} notes · {data.stats.total} tasks ·{' '}
+              {data.reminders.length} reminders
             </span>
           </div>
           <div className="status-row">
@@ -209,7 +332,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
       </section>
 
       <p className="footnote">
-        JARVIS {APP_VERSION} · No cloud keys
+        <IconPlus width={12} height={12} /> JARVIS · local-first · no cloud keys
       </p>
     </section>
   );
