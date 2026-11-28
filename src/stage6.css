@@ -1,0 +1,365 @@
+/**
+ * Stage 6 — device, personalisation, automation and data surfaces.
+ * Uses the existing tokens (--accent, --cyan, --panel…) so the dark navy / blue /
+ * cyan identity carries over unchanged.
+ */
+
+.screen-head .pill {
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------- capability */
+.cap-list,
+.record-list,
+.shortcut-list,
+.auto-list,
+.history-list,
+.run-steps,
+.draft-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cap-row,
+.record-row,
+.shortcut-row,
+.auto-row,
+.history-row,
+.step-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(10, 22, 44, 0.55);
+  border: 1px solid rgba(64, 156, 255, 0.16);
+}
+
+.cap-main,
+.auto-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cap-label {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text, #e8f2ff);
+  overflow-wrap: anywhere;
+}
+
+.cap-detail {
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--muted, #8ba3c7);
+  overflow-wrap: anywhere;
+}
+
+.auto-meta {
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(120, 190, 255, 0.75);
+}
+
+.status-dot {
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+
+.status-dot.ok {
+  color: #4ade9b;
+  background: rgba(74, 222, 155, 0.1);
+}
+.status-dot.warn {
+  color: #ffc860;
+  background: rgba(255, 200, 96, 0.1);
+}
+.status-dot.bad {
+  color: #ff7b8a;
+  background: rgba(255, 123, 138, 0.1);
+}
+.status-dot.muted {
+  color: #8ba3c7;
+  background: rgba(139, 163, 199, 0.08);
+}
+
+.skeleton-row {
+  padding: 14px;
+  border-radius: 14px;
+  color: var(--muted, #8ba3c7);
+  background: rgba(10, 22, 44, 0.5);
+  animation: pulse6 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse6 {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ---------------------------------------------------------------- options */
+.option-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.option-card {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(10, 22, 44, 0.55);
+  border: 1px solid rgba(64, 156, 255, 0.18);
+  color: inherit;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.option-card.active {
+  border-color: var(--accent, #3ba7ff);
+  box-shadow: 0 0 0 1px rgba(59, 167, 255, 0.45), 0 0 22px rgba(59, 167, 255, 0.18);
+}
+
+.option-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.option-desc {
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--muted, #8ba3c7);
+}
+
+.accent-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.accent-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+}
+
+.accent-swatch.active {
+  border-color: var(--accent, #3ba7ff);
+}
+
+.accent-swatch span {
+  width: 44px;
+  height: 20px;
+  border-radius: 6px;
+  display: block;
+}
+
+.accent-swatch em {
+  font-style: normal;
+  font-size: 0.7rem;
+  color: var(--muted, #8ba3c7);
+}
+
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(10, 22, 44, 0.7);
+  border: 1px solid rgba(64, 156, 255, 0.2);
+}
+
+.seg-btn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--muted, #8ba3c7);
+  font-size: 0.8rem;
+}
+
+.seg-btn.active {
+  background: rgba(59, 167, 255, 0.2);
+  color: var(--text, #e8f2ff);
+}
+
+.shortcut-controls,
+.auto-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid rgba(64, 156, 255, 0.22);
+  background: rgba(8, 18, 36, 0.7);
+  color: var(--muted, #8ba3c7);
+}
+
+.icon-btn:disabled {
+  opacity: 0.35;
+}
+
+.icon-btn:active:not(:disabled) {
+  color: var(--accent, #3ba7ff);
+  border-color: var(--accent, #3ba7ff);
+}
+
+.details {
+  margin: 12px 0;
+  border-radius: 12px;
+  border: 1px dashed rgba(64, 156, 255, 0.25);
+  padding: 10px 12px;
+}
+
+.details summary {
+  cursor: pointer;
+  font-size: 0.84rem;
+  color: var(--accent, #3ba7ff);
+}
+
+.details .chip-row {
+  margin-top: 10px;
+}
+
+/* ------------------------------------------------------------- automation */
+.auto-run {
+  border-color: rgba(59, 167, 255, 0.45);
+  box-shadow: 0 0 26px rgba(59, 167, 255, 0.14);
+}
+
+.step-row {
+  align-items: center;
+}
+
+.step-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  flex: 0 0 auto;
+}
+
+.step-mark.ok {
+  color: #4ade9b;
+}
+.step-mark.bad {
+  color: #ff7b8a;
+}
+.step-mark.warn {
+  color: #ffc860;
+}
+.step-mark.muted {
+  color: #6f88a8;
+}
+
+.step-mark .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.draft-step {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(10, 22, 44, 0.55);
+  border: 1px solid rgba(64, 156, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.draft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.85rem;
+}
+
+/* ------------------------------------------------------------------- data */
+.data-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.data-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  background: rgba(10, 22, 44, 0.6);
+  border: 1px solid rgba(64, 156, 255, 0.16);
+}
+
+.data-chip strong {
+  font-size: 1.15rem;
+  color: var(--cyan, #6fe3ff);
+}
+
+.data-chip span {
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted, #8ba3c7);
+}
+
+.danger-zone {
+  border-color: rgba(255, 123, 138, 0.35);
+}
+
+.btn-danger {
+  background: linear-gradient(135deg, #ff5f72, #d63a56);
+  border: 0;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* Reduced-motion users keep every function without the pulsing. */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-row {
+    animation: none;
+  }
+}

@@ -18,7 +18,12 @@ export type Screen =
   | 'history'
   | 'voice'
   | 'calls'
-  | 'contacts';
+  | 'contacts'
+  /* Stage 6 */
+  | 'device'
+  | 'personalisation'
+  | 'automations'
+  | 'data';
 
 export type Priority = 'low' | 'medium' | 'high';
 
