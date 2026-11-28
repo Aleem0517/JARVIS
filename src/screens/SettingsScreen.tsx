@@ -13,6 +13,18 @@ import { loadMemories } from '../lib/memory';
 import { loadConversations, saveConversations } from '../lib/conversations';
 import { loadNotes, loadTasks, saveTasks } from '../lib/records';
 import { RATE_RANGE, VOLUME_RANGE, useVoicePreferences } from '../lib/voiceSettings';
+import {
+  LEAD_RANGE,
+  notificationPermission,
+  notificationsSupported,
+  permissionLabel,
+  registerNotificationWorker,
+  requestNotificationPermission,
+  sendTestNotification,
+  useNotificationPreferences,
+} from '../lib/notifications';
+import { loadContacts } from '../lib/contacts';
+import { dialerSupport } from '../lib/dialer';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ScreenHead } from '../components/ScreenHead';
@@ -27,6 +39,7 @@ import {
   IconTrash,
 } from '../components/Icons';
 import { IconMic, IconSpeaker, IconStop } from '../components/VoiceIcons';
+import { IconBell, IconContact, IconDialer } from '../components/Stage5Icons';
 
 interface SettingsScreenProps {
   theme: ThemeId;
@@ -50,6 +63,11 @@ export default function SettingsScreen({
   const { prefs: voicePrefs, update: updateVoice } = useVoicePreferences();
   const tts = useSpeechSynthesis(voicePrefs);
 
+  const { prefs: notifPrefs, update: updateNotif } = useNotificationPreferences();
+  const [permission, setPermission] = useState(() => notificationPermission());
+  const [notifStatus, setNotifStatus] = useState('');
+  const dialer = useMemo(() => dialerSupport(), []);
+
   useEffect(() => {
     let cancelled = false;
     void fetchAiStatus().then((next) => {
@@ -72,6 +90,7 @@ export default function SettingsScreen({
       completed: tasks.filter((task) => task.done).length,
       reminders: readJSON<Reminder[]>(KEYS.reminders, []).length,
       memories: loadMemories().length,
+      contacts: loadContacts().length,
       conversations: conversations.length,
       oldChats: conversations.filter((item) => item.updatedAt < cutoff).length,
       bytes: usage.bytes,
@@ -82,6 +101,45 @@ export default function SettingsScreen({
     tts.speak(
       'JARVIS voice systems online. Speech speed and volume match your preferences.',
     );
+  }
+
+  /**
+   * Permission is only requested on this explicit tap, and the switch reflects
+   * what the browser actually granted — never the user's intention.
+   */
+  async function toggleNotifications() {
+    setNotifStatus('');
+    if (notifPrefs.enabled) {
+      updateNotif({ enabled: false });
+      setNotifStatus('Notifications switched off. Nothing will be delivered.');
+      return;
+    }
+    if (!notificationsSupported()) {
+      setNotifStatus('This browser does not support notifications.');
+      return;
+    }
+    const result = await requestNotificationPermission();
+    setPermission(result);
+    if (result === 'granted') {
+      updateNotif({ enabled: true });
+      void registerNotificationWorker();
+      setNotifStatus(
+        'Notifications enabled. Reminders and task deadlines will alert you while JARVIS is open.',
+      );
+    } else if (result === 'denied') {
+      updateNotif({ enabled: false });
+      setNotifStatus(
+        'Permission is blocked. Allow notifications for this site in your browser settings, then try again.',
+      );
+    } else {
+      updateNotif({ enabled: false });
+      setNotifStatus('Permission was dismissed, so no notifications will be sent.');
+    }
+  }
+
+  async function testNotification() {
+    const result = await sendTestNotification();
+    setNotifStatus(result.message);
   }
 
   function handleClearData() {
@@ -339,6 +397,142 @@ export default function SettingsScreen({
         )}
       </section>
 
+      <section className="settings-group" aria-labelledby="notifications-title">
+        <div className="block-head">
+          <h2 className="block-title" id="notifications-title">
+            Notifications
+          </h2>
+          <span className="block-note">
+            {notificationsSupported() ? permissionLabel(permission) : 'Unsupported'}
+          </span>
+        </div>
+
+        {!notificationsSupported() && (
+          <p className="notif-note">
+            This browser cannot display notifications. Reminders and tasks keep
+            working; JARVIS simply cannot alert you about them here.
+          </p>
+        )}
+
+        <div className="panel">
+          <div className="setting-row">
+            <span className="setting-icon">
+              <IconBell width={18} height={18} />
+            </span>
+            <span className="setting-copy">
+              <span className="setting-label">Browser notifications</span>
+              <span className="setting-value">
+                Reminders and task deadlines · while JARVIS is open
+              </span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notifPrefs.enabled}
+              aria-label="Enable browser notifications"
+              className={`switch${notifPrefs.enabled ? ' switch--on' : ''}`}
+              onClick={toggleNotifications}
+              disabled={!notificationsSupported()}
+            >
+              <span className="switch-knob" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="setting-row">
+            <span className="setting-icon">
+              <IconReminder width={18} height={18} />
+            </span>
+            <span className="setting-copy">
+              <span className="setting-label">Reminder alerts</span>
+              <span className="setting-value">Alert before a reminder is due</span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notifPrefs.reminders}
+              aria-label="Alert me about reminders"
+              className={`switch${notifPrefs.reminders ? ' switch--on' : ''}`}
+              onClick={() => updateNotif({ reminders: !notifPrefs.reminders })}
+              disabled={!notifPrefs.enabled}
+            >
+              <span className="switch-knob" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="setting-row">
+            <span className="setting-icon">
+              <IconTasks width={18} height={18} />
+            </span>
+            <span className="setting-copy">
+              <span className="setting-label">Task deadlines</span>
+              <span className="setting-value">Alert on due-today and overdue tasks</span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notifPrefs.tasks}
+              aria-label="Alert me about task deadlines"
+              className={`switch${notifPrefs.tasks ? ' switch--on' : ''}`}
+              onClick={() => updateNotif({ tasks: !notifPrefs.tasks })}
+              disabled={!notifPrefs.enabled}
+            >
+              <span className="switch-knob" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="setting-row setting-row--stack">
+            <label className="setting-label" htmlFor="notif-lead">
+              Alert lead time — {notifPrefs.leadMinutes} min before
+            </label>
+            <input
+              id="notif-lead"
+              className="range"
+              type="range"
+              min={LEAD_RANGE.min}
+              max={LEAD_RANGE.max}
+              step={LEAD_RANGE.step}
+              value={notifPrefs.leadMinutes}
+              onChange={(event) =>
+                updateNotif({ leadMinutes: Number(event.target.value) })
+              }
+              disabled={!notifPrefs.enabled || !notifPrefs.reminders}
+            />
+          </div>
+        </div>
+
+        <div className="settings-actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={testNotification}
+            disabled={permission !== 'granted'}
+          >
+            <IconBell width={17} height={17} />
+            Send test notification
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={toggleNotifications}
+            disabled={!notificationsSupported()}
+          >
+            {notifPrefs.enabled ? 'Disable notifications' : 'Enable notifications'}
+          </button>
+        </div>
+
+        {notifStatus && (
+          <p className="call-notice" role="status">
+            {notifStatus}
+          </p>
+        )}
+
+        <p className="notif-note">
+          JARVIS has no push server, so alerts are delivered by this browser while
+          the app is open. Nothing is reported as sent unless the browser actually
+          displayed it, and each reminder or deadline alerts only once.
+        </p>
+      </section>
+
       <section className="settings-group" aria-labelledby="shortcuts-title">
         <div className="block-head">
           <h2 className="block-title" id="shortcuts-title">
@@ -357,7 +551,39 @@ export default function SettingsScreen({
             <span className="setting-copy">
               <span className="setting-label">Reminders</span>
               <span className="setting-value">
-                {stats.reminders} scheduled · notifications later
+                {stats.reminders} scheduled · {notifPrefs.enabled ? 'alerts on' : 'alerts off'}
+              </span>
+            </span>
+            <IconChevronRight width={18} height={18} className="setting-chevron" />
+          </button>
+          <button
+            type="button"
+            className="setting-row setting-row--button"
+            onClick={() => onNavigate('calls')}
+          >
+            <span className="setting-icon">
+              <IconDialer width={18} height={18} />
+            </span>
+            <span className="setting-copy">
+              <span className="setting-label">Calls</span>
+              <span className="setting-value">
+                {dialer.supported ? 'Dialer handoff ready' : 'Dialer unavailable here'}
+              </span>
+            </span>
+            <IconChevronRight width={18} height={18} className="setting-chevron" />
+          </button>
+          <button
+            type="button"
+            className="setting-row setting-row--button"
+            onClick={() => onNavigate('contacts')}
+          >
+            <span className="setting-icon">
+              <IconContact width={18} height={18} />
+            </span>
+            <span className="setting-copy">
+              <span className="setting-label">Contacts</span>
+              <span className="setting-value">
+                {stats.contacts} saved {stats.contacts === 1 ? 'contact' : 'contacts'}
               </span>
             </span>
             <IconChevronRight width={18} height={18} className="setting-chevron" />
@@ -434,6 +660,10 @@ export default function SettingsScreen({
             <span className="status-val">{stats.reminders}</span>
           </div>
           <div className="status-row">
+            <span className="status-key">Contacts</span>
+            <span className="status-val">{stats.contacts}</span>
+          </div>
+          <div className="status-row">
             <span className="status-key">Memories</span>
             <span className="status-val">{stats.memories}</span>
           </div>
@@ -447,8 +677,9 @@ export default function SettingsScreen({
           </div>
         </div>
         <p className="danger-note">
-          Clearing removes notes, tasks, reminders, memories, chat history and
-          theme preference from this device. This cannot be undone.
+          Clearing removes notes, tasks, reminders, memories, contacts, chat
+          history, notification settings and theme preference from this device.
+          This cannot be undone.
         </p>
         <button
           type="button"
@@ -534,7 +765,15 @@ export default function SettingsScreen({
           </div>
           <div className="status-row">
             <span className="status-key">Notifications</span>
-            <span className="status-val">Later update</span>
+            <span className="status-val">
+              {notificationsSupported() ? permissionLabel(permission) : 'Not supported here'}
+            </span>
+          </div>
+          <div className="status-row">
+            <span className="status-key">Phone dialer</span>
+            <span className="status-val">
+              {dialer.supported ? 'Handoff available' : 'Not available here'}
+            </span>
           </div>
           <div className="status-row">
             <span className="status-key">API keys</span>
@@ -572,7 +811,7 @@ export default function SettingsScreen({
       <ConfirmDialog
         open={confirmOpen}
         title="Clear all local data?"
-        message="This permanently deletes every note, task, reminder and chat message stored by JARVIS on this device."
+        message="This permanently deletes every note, task, reminder, contact and chat message stored by JARVIS on this device."
         confirmLabel="Clear everything"
         destructive
         onConfirm={handleClearData}

@@ -15,6 +15,7 @@ import { KEYS, readJSON, uid } from '../lib/storage';
 import { loadMemories } from '../lib/memory';
 import { parseCommand } from '../lib/commands';
 import { runCommand } from '../lib/commandRunner';
+import { setPendingCall } from '../lib/dialer';
 import {
   loadConversations,
   saveConversations,
@@ -152,6 +153,17 @@ export default function VoiceScreen({ onNavigate }: VoiceScreenProps) {
       const command = parseCommand(text);
       if (command) {
         const outcome = runCommand(command, { source: 'voice' });
+        const callAction =
+          outcome.confirm && outcome.confirm.action.kind === 'confirm-call'
+            ? outcome.confirm.action
+            : null;
+
+        // A call needs the user's confirmation on the Calls screen, so the
+        // prepared number is handed over instead of dialling from here.
+        if (callAction) {
+          setPendingCall({ name: callAction.name, phone: callAction.phone, source: 'voice' });
+        }
+
         setMessages((previous) => [
           ...previous,
           {
@@ -165,6 +177,10 @@ export default function VoiceScreen({ onNavigate }: VoiceScreenProps) {
 
         if (mutedRef.current) {
           setPhase('idle');
+          if (callAction) {
+            onNavigate('calls');
+            return;
+          }
           if (activeRef.current) beginListeningRef.current();
           return;
         }
@@ -173,6 +189,10 @@ export default function VoiceScreen({ onNavigate }: VoiceScreenProps) {
         tts.speak(outcome.reply, {
           onEnd: () => {
             setPhase('idle');
+            if (callAction) {
+              onNavigate('calls');
+              return;
+            }
             if (activeRef.current) beginListeningRef.current();
           },
         });
