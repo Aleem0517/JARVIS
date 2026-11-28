@@ -6,7 +6,7 @@ import { loadMemories, saveMemories } from '../lib/memory';
 import { loadConversations, saveConversations } from '../lib/conversations';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ScreenHead } from '../components/ScreenHead';
-import { IconDatabase, IconDownload6, IconShield6, IconTrash6 } from '../components/Stage6Icons';
+import { IconDatabase, IconDown6, IconShield6, IconTrash6 } from '../components/Stage6Icons';
 
 interface DataScreenProps {
   onNavigate: (screen: Screen) => void;
@@ -38,7 +38,7 @@ export default function DataScreen({ onNavigate, onDataCleared }: DataScreenProp
   const [contacts, setContacts] = useState<ReturnType<typeof loadContacts>>([]);
   const [memories, setMemories] = useState<ReturnType<typeof loadMemories>>([]);
   const [chats, setChats] = useState<ReturnType<typeof loadConversations>>([]);
-  const [usage, setUsage] = useState<{ used: number; total: number } | null>(null);
+  const [usage, setUsage] = useState<{ bytes: number; keys: number } | null>(null);
   const [status, setStatus] = useState('');
   const [pending, setPending] = useState<PendingDelete | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
@@ -51,7 +51,7 @@ export default function DataScreen({ onNavigate, onDataCleared }: DataScreenProp
     setMemories(loadMemories());
     setChats(loadConversations());
     const stats = storageStats();
-    setUsage({ used: stats.usedBytes ?? 0, total: stats.totalBytes ?? 0 });
+    setUsage(stats);
   }, [refreshToken]);
 
   const afterChange = useCallback(
@@ -138,7 +138,7 @@ export default function DataScreen({ onNavigate, onDataCleared }: DataScreenProp
       items: reminders.map((reminder) => ({
         id: reminder.id,
         label: reminder.title,
-        meta: new Date(reminder.dueAt).toLocaleString(),
+        meta: new Date(reminder.datetime).toLocaleString(),
       })),
     },
     {
@@ -191,12 +191,12 @@ export default function DataScreen({ onNavigate, onDataCleared }: DataScreenProp
         </div>
         {usage && (
           <p className="hint">
-            Local storage: {formatBytes(usage.used)} used of about {formatBytes(usage.total)}.
+            Local storage: {formatBytes(usage.bytes)} across {usage.keys} saved entries.
           </p>
         )}
         <div className="btn-row wrap">
           <button type="button" className="btn btn-ghost" onClick={exportAll}>
-            <IconDownload6 /> Export JSON
+            <IconDown6 /> Export JSON
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => onNavigate('settings')}>
             Settings
