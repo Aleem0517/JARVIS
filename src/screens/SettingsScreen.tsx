@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import type { Note, Reminder, Screen, Task, ThemeId } from '../types';
+import { useEffect, useMemo, useState } from 'react';
+import type { AiStatus, Note, Reminder, Screen, Task, ThemeId } from '../types';
 import { APP_NAME, APP_STAGE, APP_VERSION, THEME_OPTIONS } from '../types';
 import {
   KEYS,
@@ -8,9 +8,19 @@ import {
   readJSON,
   storageStats,
 } from '../lib/storage';
+import { describeStatus, fetchAiStatus } from '../lib/aiEngine';
+import { loadMemories } from '../lib/memory';
+import { loadConversations } from '../lib/conversations';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ScreenHead } from '../components/ScreenHead';
-import { IconChevronRight, IconReminder, IconShield, IconTrash } from '../components/Icons';
+import {
+  IconChat,
+  IconChevronRight,
+  IconReminder,
+  IconShield,
+  IconSpark,
+  IconTrash,
+} from '../components/Icons';
 
 interface SettingsScreenProps {
   theme: ThemeId;
@@ -28,6 +38,17 @@ export default function SettingsScreen({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const [status, setStatus] = useState('');
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchAiStatus().then((next) => {
+      if (!cancelled) setAiStatus(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const stats = useMemo(() => {
     void refreshToken; // recompute after clearing local data
@@ -36,6 +57,8 @@ export default function SettingsScreen({
       notes: readJSON<Note[]>(KEYS.notes, []).length,
       tasks: readJSON<Task[]>(KEYS.tasks, []).length,
       reminders: readJSON<Reminder[]>(KEYS.reminders, []).length,
+      memories: loadMemories().length,
+      conversations: loadConversations().length,
       bytes: usage.bytes,
     };
   }, [refreshToken]);
@@ -131,6 +154,38 @@ export default function SettingsScreen({
           <button
             type="button"
             className="setting-row setting-row--button"
+            onClick={() => onNavigate('memory')}
+          >
+            <span className="setting-icon">
+              <IconSpark width={18} height={18} />
+            </span>
+            <span className="setting-copy">
+              <span className="setting-label">Memory</span>
+              <span className="setting-value">
+                {stats.memories} saved facts · on this device
+              </span>
+            </span>
+            <IconChevronRight width={18} height={18} className="setting-chevron" />
+          </button>
+          <button
+            type="button"
+            className="setting-row setting-row--button"
+            onClick={() => onNavigate('history')}
+          >
+            <span className="setting-icon">
+              <IconChat width={18} height={18} />
+            </span>
+            <span className="setting-copy">
+              <span className="setting-label">Chat history</span>
+              <span className="setting-value">
+                {stats.conversations} saved conversations
+              </span>
+            </span>
+            <IconChevronRight width={18} height={18} className="setting-chevron" />
+          </button>
+          <button
+            type="button"
+            className="setting-row setting-row--button"
             onClick={() => onNavigate('assistant')}
           >
             <span className="setting-icon">
@@ -139,7 +194,7 @@ export default function SettingsScreen({
             <span className="setting-copy">
               <span className="setting-label">AI engine</span>
               <span className="setting-value">
-                Demo mode · Stage 1 · ready for Stage 2
+                {describeStatus(aiStatus)} · keys stay on the server
               </span>
             </span>
             <IconChevronRight width={18} height={18} className="setting-chevron" />
@@ -168,13 +223,21 @@ export default function SettingsScreen({
             <span className="status-val">{stats.reminders}</span>
           </div>
           <div className="status-row">
+            <span className="status-key">Memories</span>
+            <span className="status-val">{stats.memories}</span>
+          </div>
+          <div className="status-row">
+            <span className="status-key">Conversations</span>
+            <span className="status-val">{stats.conversations}</span>
+          </div>
+          <div className="status-row">
             <span className="status-key">Storage</span>
             <span className="status-val">This device only</span>
           </div>
         </div>
         <p className="danger-note">
-          Clearing removes notes, tasks, reminders, chat history and theme
-          preference from this device. This cannot be undone.
+          Clearing removes notes, tasks, reminders, memories, chat history and
+          theme preference from this device. This cannot be undone.
         </p>
         <button
           type="button"
@@ -205,7 +268,7 @@ export default function SettingsScreen({
           </div>
           <div className="status-row">
             <span className="status-key">AI engine</span>
-            <span className="status-val">Demo · Stage 1</span>
+            <span className="status-val">{describeStatus(aiStatus)}</span>
           </div>
           <div className="status-row">
             <span className="status-key">Notifications</span>
@@ -213,7 +276,7 @@ export default function SettingsScreen({
           </div>
           <div className="status-row">
             <span className="status-key">API keys</span>
-            <span className="status-val">None required</span>
+            <span className="status-val">Server-side only</span>
           </div>
         </div>
       </section>
