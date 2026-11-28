@@ -67,13 +67,13 @@ self.addEventListener('install', (event) => {
           }
         }),
       );
+      await precacheBuildAssets(cache);
       await self.skipWaiting();
     })(),
   );
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
+self.addEventListener('activate', (event) => {  event.waitUntil(
     (async () => {
       const names = await caches.keys();
       await Promise.all(
