@@ -67,8 +67,6 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
     };
   }, []);
 
-  const uptimeSeconds = 0;
-
   const quickCards: QuickCard[] = [
     {
       id: 'assistant',
