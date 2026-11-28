@@ -744,6 +744,8 @@ export function runCommand(command: ParsedCommand, options: RunOptions = {}): Co
       const target = command.target.trim();
       if (!target) {
         return {
+          reply:
+            'Who should I prepare a call for? Give me a saved contact name or a phone number.',
           clarify: {
             intent: 'call-contact',
             question: 'Who should I prepare a call for? Give me a saved contact name or a phone number.',
@@ -755,6 +757,7 @@ export function runCommand(command: ParsedCommand, options: RunOptions = {}): Co
       const match = findContactByName(loadContacts(), target);
       if (!match) {
         return {
+          reply: `I have no saved contact called “${target}”. What number should I use?`,
           clarify: {
             intent: 'call-contact',
             question: `I have no saved contact called “${target}”. What number should I use? You can also save them on the Contacts screen.`,
@@ -805,6 +808,8 @@ export function runCommand(command: ParsedCommand, options: RunOptions = {}): Co
 
       if (!name || !phone) {
         return {
+          reply:
+            'I need a name and a number to save a contact. For example: “save contact Alex 07123 456789”.',
           clarify: {
             intent: 'save-contact',
             question:
