@@ -25,6 +25,12 @@ import {
 } from '../lib/notifications';
 import { loadContacts } from '../lib/contacts';
 import { dialerSupport } from '../lib/dialer';
+import {
+  registerServiceWorker,
+  shellCacheState,
+  useInstallPrompt,
+  type ShellCacheState,
+} from '../lib/pwa';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ScreenHead } from '../components/ScreenHead';
@@ -67,6 +73,23 @@ export default function SettingsScreen({
   const [permission, setPermission] = useState(() => notificationPermission());
   const [notifStatus, setNotifStatus] = useState('');
   const dialer = useMemo(() => dialerSupport(), []);
+
+  // PWA: real install prompt state and real shell-cache state, never assumed.
+  const installPrompt = useInstallPrompt();
+  const [shellCache, setShellCache] = useState<ShellCacheState>('pending');
+  const [installStatus, setInstallStatus] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    void registerServiceWorker()
+      .then(() => shellCacheState())
+      .then((state) => {
+        if (!cancelled) setShellCache(state);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -637,6 +660,75 @@ export default function SettingsScreen({
             <IconChevronRight width={18} height={18} className="setting-chevron" />
           </button>
         </div>
+      </section>
+
+      <section className="settings-group" aria-labelledby="install-title">
+        <div className="block-head">
+          <h2 className="block-title" id="install-title">
+            Install app
+          </h2>
+          <span className="block-note">
+            {installPrompt.installed
+              ? 'Installed'
+              : installPrompt.canInstall
+                ? 'Available'
+                : 'Manual'}
+          </span>
+        </div>
+        <div className="panel">
+          <div className="status-row">
+            <span className="status-key">App mode</span>
+            <span className="status-val">
+              {installPrompt.installed ? 'Standalone' : 'Browser tab'}
+            </span>
+          </div>
+          <div className="status-row">
+            <span className="status-key">Offline shell</span>
+            <span className="status-val">
+              {shellCache === 'cached'
+                ? 'Cached'
+                : shellCache === 'pending'
+                  ? 'Caching…'
+                  : 'Unavailable'}
+            </span>
+          </div>
+        </div>
+        {installPrompt.installed ? (
+          <p className="footnote">
+            JARVIS is installed on this device. Open it from your home screen for
+            the full-screen app experience.
+          </p>
+        ) : installPrompt.canInstall ? (
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            onClick={() => {
+              void installPrompt.install().then((outcome) => {
+                if (outcome === 'accepted') {
+                  setInstallStatus('JARVIS was added to your device.');
+                } else if (outcome === 'dismissed') {
+                  setInstallStatus(
+                    'Installation dismissed. You can install JARVIS any time from this screen.',
+                  );
+                } else {
+                  setInstallStatus(
+                    'This browser did not offer an install prompt. Use the Chrome menu instead.',
+                  );
+                }
+              });
+            }}
+          >
+            Install JARVIS
+          </button>
+        ) : (
+          <p className="footnote">
+            This browser is not offering an install prompt right now. On Android,
+            open JARVIS in Chrome, tap the ⋮ menu and choose “Add to Home
+            screen”. Installation needs HTTPS and appears once the app has loaded
+            successfully.
+          </p>
+        )}
+        {installStatus ? <p className="footnote">{installStatus}</p> : null}
       </section>
 
       <section className="settings-group" aria-labelledby="data-title">
