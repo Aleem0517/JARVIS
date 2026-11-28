@@ -19,6 +19,8 @@ export const KEYS = {
   memory: `${PREFIX}memory`,
   conversations: `${PREFIX}conversations`,
   activeConversation: `${PREFIX}active-conversation`,
+  // Stage 3
+  voice: `${PREFIX}voice`,
 } as const;
 
 export const ALL_KEYS: string[] = Object.values(KEYS);

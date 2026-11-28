@@ -11,6 +11,7 @@ import RemindersScreen from './screens/RemindersScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import MemoryScreen from './screens/MemoryScreen';
 import HistoryScreen from './screens/HistoryScreen';
+import VoiceScreen from './screens/VoiceScreen';
 
 const THEME_COLORS: Record<ThemeId, string> = {
   dark: '#04060d',
@@ -76,6 +77,7 @@ export default function App() {
           )}
           {screen === 'memory' && <MemoryScreen onNavigate={navigate} />}
           {screen === 'history' && <HistoryScreen onNavigate={navigate} />}
+          {screen === 'voice' && <VoiceScreen onNavigate={navigate} />}
         </div>
       </main>
       <BottomNav active={screen} onChange={navigate} />

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentType, SVGProps } from 'react';
 import type { Note, Reminder, Screen, Task } from '../types';
-import { APP_STAGE, APP_VERSION } from '../types';
+import { APP_VERSION } from '../types';
 import { KEYS, isStorageAvailable, readJSON } from '../lib/storage';
 import { formatClock, formatDateLine, formatUptime } from '../lib/time';
 import { Orb } from '../components/Orb';
@@ -11,6 +11,7 @@ import {
   IconReminder,
   IconTasks,
 } from '../components/Icons';
+import { IconMic } from '../components/VoiceIcons';
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -19,6 +20,8 @@ interface QuickCard {
   label: string;
   hint: string;
   Icon: IconComponent;
+  /** Spans both columns — used for the Voice Mode entry. */
+  wide?: boolean;
 }
 
 interface HomeScreenProps {
@@ -90,6 +93,13 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
       hint: `${counts.reminders} scheduled`,
       Icon: IconReminder,
     },
+    {
+      id: 'voice',
+      label: 'Voice Mode',
+      hint: 'Speak with JARVIS hands-free',
+      Icon: IconMic,
+      wide: true,
+    },
   ];
 
   return (
@@ -101,7 +111,6 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
           </div>
           <div className="brand-text">
             <h1 className="brand-name">JARVIS</h1>
-            <p className="brand-sub">Phone edition · {APP_STAGE}</p>
           </div>
         </div>
         <div className="status-pill">
@@ -135,14 +144,14 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
           <h2 className="block-title" id="quick-access-title">
             Quick access
           </h2>
-          <span className="block-note">Stage 1</span>
+          <span className="block-note">Tap to open</span>
         </div>
         <div className="quick-grid">
-          {quickCards.map(({ id, label, hint, Icon }) => (
+          {quickCards.map(({ id, label, hint, Icon, wide }) => (
             <button
               key={id}
               type="button"
-              className="quick-card"
+              className={`quick-card${wide ? ' quick-card--wide' : ''}`}
               onClick={() => onNavigate(id)}
             >
               <span className="quick-icon">
@@ -172,7 +181,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
           </div>
           <div className="status-row">
             <span className="status-key">AI engine</span>
-            <span className="status-val">Demo · Stage 1</span>
+            <span className="status-val">Demo fallback ready</span>
           </div>
           <div className="status-row">
             <span className="status-key">Local memory</span>
@@ -200,7 +209,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
       </section>
 
       <p className="footnote">
-        JARVIS {APP_VERSION} · Foundation build · No cloud keys
+        JARVIS {APP_VERSION} · Voice intelligence · No cloud keys
       </p>
     </section>
   );

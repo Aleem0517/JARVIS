@@ -13,7 +13,8 @@ export type Screen =
   | 'reminders'
   | 'settings'
   | 'memory'
-  | 'history';
+  | 'history'
+  | 'voice';
 
 export interface Note {
   id: string;
@@ -111,5 +112,5 @@ export const THEME_OPTIONS: ThemeOption[] = [
 ];
 
 export const APP_NAME = 'JARVIS';
-export const APP_VERSION = '2.0';
-export const APP_STAGE = 'Stage 2';
+export const APP_VERSION = '3.0';
+export const APP_STAGE = 'Stage 3';

@@ -21,9 +21,9 @@ import { formatMemoriesForPrompt } from './memory';
 export const AI_ENGINE = {
   id: 'jarvis-engine',
   name: 'JARVIS AI Engine',
-  stage: 2,
+  stage: 3,
   description:
-    'Provider-agnostic engine: backend AI when a key is configured, labelled demo otherwise.',
+    'Provider-agnostic engine: backend AI when a key is configured, labelled demo otherwise. Shared by the typed chat and Voice Mode.',
 } as const;
 
 export interface AssistantContext {
@@ -86,7 +86,7 @@ const STATUS_TIMEOUT = 6000;
 const REQUEST_TIMEOUT = 45000;
 
 export const WELCOME_MESSAGE =
-  'JARVIS online. Stage 2 adds conversation memory and chat history. Ask me anything, tell me to remember a fact, or say "show my tasks". When no AI provider is connected I answer with a clearly labelled offline demo engine.';
+  'JARVIS online. Ask me anything, tap the microphone to speak, or tell me to remember a fact. When no AI provider is connected I answer with a clearly labelled offline demo engine.';
 
 export const SUGGESTIONS = [
   'What do you remember about me?',
