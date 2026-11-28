@@ -9,7 +9,7 @@ import {
   saveConversations,
   sortConversations,
 } from '../lib/conversations';
-import { KEYS, writeJSON } from '../lib/storage';
+import { KEYS, readJSON, writeJSON } from '../lib/storage';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ScreenHead } from '../components/ScreenHead';
 import {
@@ -65,8 +65,8 @@ export default function HistoryScreen({ onNavigate }: HistoryScreenProps) {
     const next = removeConversation(conversations, pendingDelete.id);
     saveConversations(next);
     setConversations(sortConversations(next));
-    const active = localStorage.getItem(KEYS.activeConversation);
-    if (active && JSON.parse(active) === pendingDelete.id) {
+    const active = readJSON<string | null>(KEYS.activeConversation, null);
+    if (active && active === pendingDelete.id) {
       writeJSON(KEYS.activeConversation, null);
     }
     setPendingDelete(null);
