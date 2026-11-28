@@ -178,9 +178,7 @@ export function routeMessage(text: string, options: RouteOptions = {}): BrainRes
   };
 }
 
-function startAutomationSync(automation: Automation): AutomationRun {
-  return runAutomationNow(automation);
-}
+
 
 /** Continues a paused automation after the user confirms or cancels it. */
 export async function confirmAutomation(
